@@ -27,6 +27,39 @@ export const expenseCategories: Record<ExpenseCategory, string> = {
   otros: 'Otros',
 }
 
+/**
+ * How an expense was paid. Only «drawer» (cash taken from the day's drawer)
+ * is a cash move and counts in the corte; transfer, card and cash from
+ * outside the drawer never touch it.
+ */
+export type ExpensePay = 'drawer' | 'transfer' | 'card' | 'cash'
+
+export const expensePayLabels: Record<ExpensePay, string> = {
+  drawer: 'Efectivo de la caja',
+  transfer: 'Transferencia',
+  card: 'Tarjeta',
+  cash: 'Efectivo (no de la caja)',
+}
+
+export const expensePayOptions = (Object.keys(expensePayLabels) as ExpensePay[]).map((value) => ({
+  value,
+  label: expensePayLabels[value],
+}))
+
+/** What an ExpensePay means for the database: the method and whether it leaves the drawer. */
+export const expensePayToInput = (pay: ExpensePay): { method: 'cash' | 'card' | 'transfer'; fromDrawer: boolean } =>
+  pay === 'drawer' ? { method: 'cash', fromDrawer: true } : { method: pay, fromDrawer: false }
+
+export const expensePay = (e: Pick<Expense, 'method' | 'cashMoveId'>): ExpensePay =>
+  e.cashMoveId ? 'drawer' : e.method
+
+/** Registered expenses of a period by how they were paid. */
+export function expensesByPay(expenses: Pick<Expense, 'method' | 'cashMoveId' | 'amount'>[]) {
+  const out: Record<ExpensePay, number> = { drawer: 0, transfer: 0, card: 0, cash: 0 }
+  for (const e of expenses) out[expensePay(e)] += e.amount
+  return out
+}
+
 export interface Expense {
   id: ID
   date: LocalDate

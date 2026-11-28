@@ -1510,6 +1510,20 @@ export class SupabaseAdminRepository implements AdminRepository {
     if (!concept) throw new InvalidRequestError('Escribe el concepto.')
     if (!Number.isInteger(input.amount) || input.amount <= 0 || input.amount > 1000000)
       throw new InvalidRequestError('Escribe el monto en pesos, sin centavos.')
+    if (!input.cashMoveId) {
+      // New expense: the server registers the drawer withdrawal too when it was paid from the drawer.
+      const { data, error } = await this.db.rpc('add_expense', {
+        p_date: input.date,
+        p_category: input.category,
+        p_concept: concept,
+        p_amount: input.amount,
+        p_method: input.method,
+        p_from_drawer: !!input.fromDrawer,
+      })
+      if (error) friendly(error)
+      return toExpense(data as ExpenseRow)
+    }
+    // «Contar como gasto» on a withdrawal already in the drawer: always cash.
     const res = await this.db
       .from('expenses')
       .insert({
@@ -1517,8 +1531,8 @@ export class SupabaseAdminRepository implements AdminRepository {
         category: input.category,
         concept,
         amount: input.amount,
-        method: input.method,
-        cash_move_id: input.cashMoveId ?? null,
+        method: 'cash',
+        cash_move_id: input.cashMoveId,
         by_name: await this.myName(),
       })
       .select()
@@ -1608,11 +1622,13 @@ export class SupabaseAdminRepository implements AdminRepository {
   async getCashDay(date: LocalDate): Promise<CashDay> {
     const start = zonedInstant(date, '00:00', TZ).toISOString()
     const end = zonedInstant(addDays(date, 1), '00:00', TZ).toISOString()
-    const [paid, sales, moves, close] = await Promise.all([
+    const [paid, sales, moves, close, expenses] = await Promise.all([
       this.db.from('payments').select('appointment_id').gte('paid_at', start).lt('paid_at', end),
       this.db.from('product_sales').select('*').gte('at', start).lt('at', end).order('at'),
       this.db.from('cash_moves').select('*').eq('date', date).order('at'),
       this.db.from('daily_closes').select('*').eq('date', date).maybeSingle(),
+      // Owner and manager only (RLS): expenses of the day that didn't come out of the drawer.
+      this.db.from('expenses').select('*').eq('date', date).is('cash_move_id', null).order('created_at'),
     ])
     const ids = must<{ appointment_id: string }[]>(paid).map((p) => p.appointment_id)
     const appointments = ids.length
@@ -1625,6 +1641,7 @@ export class SupabaseAdminRepository implements AdminRepository {
       sales: must<SaleRow[]>(sales).map(toSale),
       moves: must<CashMoveRow[]>(moves).map(toMove),
       close: c ? toDailyClose(c) : null,
+      expenses: expenses.error ? [] : (expenses.data as ExpenseRow[]).map(toExpense),
     }
   }
 
