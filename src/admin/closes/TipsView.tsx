@@ -14,7 +14,8 @@ import { downloadCsv } from '@/lib/csv'
 import { capitalize, formatDay, formatTime12, localDate, localTime, money } from '@/lib/time'
 import { useAdminAuth } from '../auth/AdminAuth'
 import { errorMessage } from '../agenda/useAgendaActions'
-import { methodLabels } from '../cash'
+import { cashSummary, methodLabels } from '../cash'
+import { expectedCash } from '../finance'
 import { periodLabel } from '../period'
 import { printTipReceipt, tipFolio } from '../tipReceipt'
 import {
@@ -354,6 +355,20 @@ export function TipsView() {
   const { data: team } = useQuery({ queryKey: ['admin', 'team'], queryFn: () => repo.getTeam() })
   const [paying, setPaying] = useState<StaffTips | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Cash in today's drawer (without the opening fund): paying more than that would leave it negative.
+  const today = localDate(new Date(), tz)
+  const { data: drawer } = useQuery({
+    queryKey: ['admin', 'cash-day', today],
+    queryFn: () => repo.getCashDay(today),
+    enabled: !!paying,
+  })
+  const inDrawer = drawer
+    ? (() => {
+        const c = cashSummary(drawer.appointments, drawer.sales)
+        return expectedCash({ openingFund: 0, cashCharges: c.charges.cash, cashTips: c.tips.cash, moves: drawer.moves })
+          .expected
+      })()
+    : null
   const pay = useMutation({
     mutationFn: (s: StaffTips) => repo.payTips(s.staffId, s.amount),
     onSuccess: async (payout) => {
@@ -444,6 +459,12 @@ export function TipsView() {
         {paying && (
           <div className="grid gap-3 text-sm">
             {error && <Alert tone="danger" title={error} />}
+            {inDrawer !== null && paying.amount > inDrawer && (
+              <Alert tone="warning" title="Revisa que haya efectivo en la caja">
+                Hoy han entrado {money(Math.max(0, inDrawer))} en efectivo (sin contar el fondo inicial). Si pagas{' '}
+                {money(paying.amount)}, la caja solo cuadra si el fondo alcanza para la diferencia.
+              </Alert>
+            )}
             <dl className="grid gap-1.5">
               {METHODS.map((m) => (
                 <div key={m} className="flex justify-between gap-3">

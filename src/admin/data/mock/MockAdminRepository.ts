@@ -122,6 +122,7 @@ export const DEMO_PASSWORD = 'demo1234'
 
 /** Invented names for simulated online bookings. */
 const DEMO_NAMES = ['Esteban Lara', 'Rubén Solís', 'Iker Montes', 'Gael Cordero', 'Julián Ávila', 'Marco Treviño']
+const EXPENSES_KEY = 'havana:admin-demo-expenses'
 const STORAGE_KEY = 'havana:admin-session'
 const USERS_KEY = 'havana:admin-users'
 
@@ -284,7 +285,12 @@ export class MockAdminRepository implements AdminRepository {
 
   async getCashDay(date: LocalDate): Promise<CashDay> {
     await this.delay()
-    return this.booking.adminCashDay(date)
+    const me = (await this.getSession())?.user
+    const day = this.booking.adminCashDay(date)
+    return {
+      ...day,
+      expenses: isFinanceRole(me?.role) ? this.expenses.filter((e) => e.date === date && !e.cashMoveId) : [],
+    }
   }
 
   async getCashRange(from: LocalDate, to: LocalDate): Promise<CashDay[]> {
@@ -304,8 +310,10 @@ export class MockAdminRepository implements AdminRepository {
     return this.booking.adminAddCashMove({ ...input, by: me?.name ?? 'Panel' })
   }
 
-  deleteCashMove(id: ID): Promise<void> {
-    return this.booking.adminDeleteCashMove(id)
+  async deleteCashMove(id: ID): Promise<void> {
+    await this.booking.adminDeleteCashMove(id)
+    // If the cash didn't leave, the expense made from it didn't happen either.
+    this.expenses = this.expenses.filter((e) => e.cashMoveId !== id)
   }
 
   async closeDay(input: CloseDayInput): Promise<DailyClose> {
@@ -321,7 +329,24 @@ export class MockAdminRepository implements AdminRepository {
   }
 
   /** Demo expenses live in memory. */
-  private expenses: Expense[] = []
+  // Demo expenses are kept with the demo (like its cash moves), so a reload keeps them.
+  private expensesMemory: Expense[] = []
+  private get expenses(): Expense[] {
+    if (!this.storage) return this.expensesMemory
+    try {
+      return JSON.parse(this.storage.getItem(EXPENSES_KEY) ?? '[]') as Expense[]
+    } catch {
+      return this.expensesMemory
+    }
+  }
+  private set expenses(list: Expense[]) {
+    this.expensesMemory = list
+    try {
+      this.storage?.setItem(EXPENSES_KEY, JSON.stringify(list))
+    } catch {
+      // Storage full or blocked: the demo keeps them in memory.
+    }
+  }
 
   async getProfit(from: LocalDate, to: LocalDate): Promise<ProfitData> {
     const me = (await this.getSession())?.user
@@ -339,23 +364,43 @@ export class MockAdminRepository implements AdminRepository {
 
   async addExpense(input: ExpenseInput): Promise<Expense> {
     const me = (await this.getSession())?.user
-    if (!isFinanceRole(me?.role)) throw new InvalidRequestError('Tu rol no permite registrar gastos.')
+    const today = localDate(new Date(), businessHours.timeZone)
+    // Same rules as the database (add_expense): desk roles; reception only today.
+    if (!me || me.role === 'barber') throw new InvalidRequestError('Tu rol no permite registrar gastos.')
+    if (input.cashMoveId && !isFinanceRole(me.role))
+      throw new InvalidRequestError('Tu rol no permite registrar gastos.')
+    if (!isFinanceRole(me.role) && input.date !== today)
+      throw new InvalidRequestError('Desde recepción solo se registran gastos de hoy.')
+    if (input.date > today) throw new InvalidRequestError('Revisa la fecha del gasto.')
     if (!input.concept.trim()) throw new InvalidRequestError('Escribe el concepto.')
-    if (!Number.isInteger(input.amount) || input.amount <= 0)
+    if (!Number.isInteger(input.amount) || input.amount <= 0 || input.amount > 1000000)
       throw new InvalidRequestError('Escribe el monto en pesos, sin centavos.')
+    if (!['cash', 'card', 'transfer'].includes(input.method)) throw new InvalidRequestError('Elige cómo se pagó.')
+    if (input.fromDrawer && input.method !== 'cash') throw new InvalidRequestError('Solo el efectivo sale de la caja.')
     if (input.cashMoveId && this.expenses.some((e) => e.cashMoveId === input.cashMoveId))
       throw new InvalidRequestError('Esa salida de caja ya cuenta como gasto.')
+    let cashMoveId = input.cashMoveId ?? null
+    if (input.fromDrawer && !cashMoveId) {
+      const move = await this.booking.adminAddCashMove({
+        date: input.date,
+        kind: 'out',
+        amount: input.amount,
+        concept: input.concept.trim(),
+        by: me.name,
+      })
+      cashMoveId = move.id
+    }
     const e: Expense = {
       id: `gasto-${Date.now().toString(36)}-${this.expenses.length}`,
       date: input.date,
       category: input.category,
       concept: input.concept.trim(),
       amount: input.amount,
-      method: input.method,
-      cashMoveId: input.cashMoveId ?? null,
-      by: me!.name,
+      method: cashMoveId ? 'cash' : input.method,
+      cashMoveId,
+      by: me.name,
     }
-    this.expenses.push(e)
+    this.expenses = [...this.expenses, e]
     return e
   }
 

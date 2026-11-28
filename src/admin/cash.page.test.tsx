@@ -76,7 +76,12 @@ async function renderCaja(query = 'vista=caja') {
       </MemoryRouter>
     </AppProviders>,
   )
-  return { user }
+  return { user, booking, admin }
+}
+
+const pick = async (user: ReturnType<typeof userEvent.setup>, label: string, option: string) => {
+  await user.click(screen.getByRole('combobox', { name: label }))
+  await user.click(await screen.findByRole('option', { name: option }))
 }
 
 describe('Ventas › Caja', () => {
@@ -109,6 +114,51 @@ describe('Ventas › Caja', () => {
     const chip = within(alert.closest('[role="alert"], div')!.parentElement!).getAllByRole('button')
     await user.click(chip.find((b) => b.textContent?.includes('sin corte'))!)
     expect(await screen.findByText('No se hizo el corte de caja de este día.')).toBeInTheDocument()
+  })
+
+  it('an expense paid by transfer or card is an expense but never leaves the drawer', async () => {
+    const { user, booking, admin } = await renderCaja(`vista=caja&periodo=dia&desde=${yesterday}`)
+    await screen.findByRole('list', { name: 'Corte por forma de pago' })
+    // No default payment method: it has to be chosen.
+    await user.type(screen.getByLabelText('Monto'), '850')
+    await user.type(screen.getByLabelText('Concepto'), 'Luz CFE')
+    const save = screen.getByRole('button', { name: 'Registrar gasto' })
+    expect(save).toBeDisabled()
+    await pick(user, 'Cómo se pagó', 'Transferencia')
+    // $850 is more than the $280 in the drawer, but a transfer doesn't take it from there: no warning.
+    expect(screen.queryByText(/La caja quedaría en/)).not.toBeInTheDocument()
+    await user.click(save)
+    expect(await screen.findByText('Gasto registrado (transferencia): no toca la caja')).toBeInTheDocument()
+    expect(booking.adminCashDay(yesterday).moves).toHaveLength(0)
+    const gastos = await screen.findByRole('list', { name: 'Gastos sin efectivo de caja' })
+    expect(gastos).toHaveTextContent('Luz CFE')
+    const profit = await admin.getProfit(yesterday, yesterday)
+    expect(profit.expenses).toMatchObject([{ concept: 'Luz CFE', amount: 850, method: 'transfer', cashMoveId: null }])
+  })
+
+  it('an expense paid from the drawer is a cash move; going below zero asks to confirm', async () => {
+    const { user, booking, admin } = await renderCaja(`vista=caja&periodo=dia&desde=${yesterday}`)
+    await screen.findByRole('list', { name: 'Corte por forma de pago' })
+    await user.type(screen.getByLabelText('Monto'), '300')
+    await user.type(screen.getByLabelText('Concepto'), 'Toallas')
+    await pick(user, 'Cómo se pagó', 'Efectivo de la caja')
+    // Only $280 came in cash that day (no opening fund typed): confirm before going negative.
+    expect(screen.getByText('La caja quedaría en −$20')).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Registrar gasto' })
+    expect(save).toBeDisabled()
+    await user.click(screen.getByLabelText('Sí salió de la caja'))
+    await user.click(save)
+    expect(await screen.findByText('Gasto registrado: salió de la caja')).toBeInTheDocument()
+    const moves = booking.adminCashDay(yesterday).moves
+    expect(moves).toMatchObject([{ kind: 'out', amount: 300, concept: 'Toallas' }])
+    expect((await admin.getProfit(yesterday, yesterday)).expenses).toMatchObject([
+      { concept: 'Toallas', method: 'cash', cashMoveId: moves[0]!.id },
+    ])
+    expect(await screen.findByText('Salió más efectivo del que entró')).toBeInTheDocument()
+    // If the cash didn't leave after all, deleting the withdrawal also deletes the expense.
+    await user.click(screen.getByRole('button', { name: 'Quitar Toallas' }))
+    await screen.findByText('Sin movimientos este día.')
+    expect((await admin.getProfit(yesterday, yesterday)).expenses).toHaveLength(0)
   })
 
   it('the close asks for cash, the card terminal and transfers, and flags any difference', async () => {

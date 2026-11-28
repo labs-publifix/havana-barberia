@@ -13,7 +13,18 @@ import { formatDateLong, formatDay, money } from '@/lib/time'
 import { useAdminAuth } from '../auth/AdminAuth'
 import { errorMessage } from '../agenda/useAgendaActions'
 import type { ExpenseInput, ProfitData } from '../domain'
-import { expenseCategories, profitReport, type ExpenseCategory, type ProfitReport } from '../profit'
+import {
+  expenseCategories,
+  expensePay,
+  expensePayLabels,
+  expensePayOptions,
+  expensePayToInput,
+  expensesByPay,
+  profitReport,
+  type ExpenseCategory,
+  type ExpensePay,
+  type ProfitReport,
+} from '../profit'
 import { Delta } from '../reports/charts'
 import { changePct } from '../reports/metrics'
 import { Input, Segmented } from '../ui/controls'
@@ -381,12 +392,6 @@ function Ranking({ title, unit, items }: { title: string; unit: string; items: P
   )
 }
 
-const methodOptions = [
-  { value: 'cash', label: 'Efectivo' },
-  { value: 'transfer', label: 'Transferencia' },
-  { value: 'card', label: 'Tarjeta' },
-]
-
 /** Expenses of the period: registered ones, automatic ones, and drawer withdrawals to count. */
 function Expenses({
   data,
@@ -412,6 +417,8 @@ function Expenses({
     method: 'cash',
   })
   const [form, setForm] = useState<ExpenseInput | null>(null)
+  // No default: how it was paid decides whether it leaves the drawer.
+  const [pay, setPay] = useState<ExpensePay | ''>('')
   const [amount, setAmount] = useState('')
   const [error, setError] = useState<string | null>(null)
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'profit'] })
@@ -420,8 +427,9 @@ function Expenses({
     onSuccess: async () => {
       setForm(null)
       setAmount('')
+      setPay('')
       setError(null)
-      await refresh()
+      await qc.invalidateQueries({ queryKey: ['admin'] })
       toast('Gasto registrado')
     },
     onError: (e) => setError(errorMessage(e)),
@@ -440,7 +448,7 @@ function Expenses({
   return (
     <Card
       title="Gastos"
-      description="Registra aquí lo que no sale de la caja (renta, luz, internet, insumos…). Las salidas de caja solo cuentan si las marcas como gasto, porque muchas son pagos a barberos o retiros."
+      description="Renta, luz, internet, insumos… Elige cómo se pagó: solo «Efectivo de la caja» sale de la caja del día (y cuenta en su corte); transferencia, tarjeta o efectivo de fuera no la tocan. Los retiros de caja solo cuentan si los marcas como gasto."
       actions={
         !form && (
           <button
@@ -448,6 +456,7 @@ function Expenses({
             onClick={() => {
               setForm(blank())
               setAmount('')
+              setPay('')
             }}
             className={buttonClass({ size: 'sm' })}
           >
@@ -476,7 +485,15 @@ function Expenses({
             className="grid gap-3 rounded-md border border-line p-4 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault()
-              add.mutate({ ...form, amount: Number(amount) || 0 })
+              if (!form.cashMoveId && !pay) {
+                setError('Elige cómo se pagó el gasto.')
+                return
+              }
+              add.mutate({
+                ...form,
+                amount: Number(amount) || 0,
+                ...(form.cashMoveId ? { method: 'cash' as const } : expensePayToInput(pay as ExpensePay)),
+              })
             }}
           >
             <Input
@@ -497,12 +514,23 @@ function Expenses({
               onValueChange={(v) => setForm({ ...form, category: v as ExpenseCategory })}
               options={Object.entries(expenseCategories).map(([value, label]) => ({ value, label }))}
             />
-            <Select
-              label="Cómo se pagó"
-              value={form.method}
-              onValueChange={(v) => setForm({ ...form, method: v as ExpenseInput['method'] })}
-              options={methodOptions}
-            />
+            {form.cashMoveId ? (
+              <Input label="Cómo se pagó" value={expensePayLabels.drawer} readOnly disabled />
+            ) : (
+              <Select
+                label="Cómo se pagó"
+                value={pay}
+                onValueChange={(v) => setPay(v as ExpensePay)}
+                options={[{ value: '', label: 'Elige cómo se pagó' }, ...expensePayOptions]}
+                hint={
+                  pay === 'drawer'
+                    ? 'Sale de la caja de ese día como salida (la caja de ese día debe estar abierta).'
+                    : pay
+                      ? 'No toca la caja.'
+                      : undefined
+                }
+              />
+            )}
             <DatePicker
               label="Fecha"
               value={form.date}
@@ -533,6 +561,16 @@ function Expenses({
           </form>
         )}
 
+        {data.expenses.length > 0 && (
+          <p className="text-[13px] text-fg-muted">
+            Pagados con:{' '}
+            {(Object.entries(expensesByPay(data.expenses)) as [ExpensePay, number][])
+              .filter(([, v]) => v > 0)
+              .map(([k, v]) => `${expensePayLabels[k].toLowerCase()} ${money(v)}`)
+              .join(' · ')}
+            .
+          </p>
+        )}
         {r.expenses.byCategory.length > 0 && (
           <ul className="grid gap-1 text-sm">
             {r.expenses.byCategory.map((c) => (
@@ -558,8 +596,7 @@ function Expenses({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{e.concept}</span>
                     <span className="block truncate text-[13px] text-fg-muted">
-                      {expenseCategories[e.category]}
-                      {e.cashMoveId ? ' · de la caja' : ''}
+                      {expenseCategories[e.category]} · {expensePayLabels[expensePay(e)]}
                     </span>
                   </span>
                   <span className="tabular font-semibold">{money(e.amount)}</span>
@@ -605,6 +642,7 @@ function Expenses({
                           method: 'cash',
                           cashMoveId: m.id,
                         })
+                        setPay('drawer')
                         setAmount(String(m.amount))
                       }}
                       className={buttonClass({ variant: 'secondary', size: 'sm' })}
@@ -657,7 +695,13 @@ function exportProfit(r: ProfitReport, data: ProfitData, from: LocalDate, to: Lo
     ...r.barbers.map((b) => [b.name, b.services, b.products, b.commission, b.services + b.products - b.commission]),
     [],
     ['Gastos registrados', 'Fecha', 'Categoría', 'Forma de pago', 'Monto'],
-    ...data.expenses.map((e) => [e.concept, e.date, expenseCategories[e.category], e.method, e.amount]),
+    ...data.expenses.map((e) => [
+      e.concept,
+      e.date,
+      expenseCategories[e.category],
+      expensePayLabels[expensePay(e)],
+      e.amount,
+    ]),
   ]
   downloadCsv(`utilidades-${from}-a-${to}.csv`, rows)
 }

@@ -18,6 +18,15 @@ import { Card } from '../ui/Panel'
 import { useToast } from '../ui/Toast'
 import { isFinanceRole } from '../domain'
 import { DayTips } from '../closes/DayTips'
+import { Select } from '../ui/Select'
+import {
+  expenseCategories,
+  expensePayLabels,
+  expensePayOptions,
+  expensePayToInput,
+  type ExpenseCategory,
+  type ExpensePay,
+} from '../profit'
 
 const tz = business.hours.timeZone
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 8)
@@ -59,18 +68,47 @@ export function CashDayView({ date }: { date: LocalDate }) {
   const toast = useToast()
   const today = localDate(new Date(), tz)
   const { data } = useQuery({ queryKey: ['admin', 'cash-day', date], queryFn: () => repo.getCashDay(date) })
-  const [move, setMove] = useState({ kind: 'out' as 'out' | 'in', amount: '', concept: '' })
+  // «Gasto» says how it was paid (only cash from the drawer leaves it); «Retiro» is cash that
+  // leaves without being an expense (to the bank, the owner…); «Entrada», cash put in.
+  const [move, setMove] = useState({
+    kind: 'expense' as 'expense' | 'out' | 'in',
+    amount: '',
+    concept: '',
+    category: 'insumos' as ExpenseCategory,
+    pay: '' as ExpensePay | '',
+    confirmNegative: false,
+  })
   const [count, setCount] = useState({ fund: '', counted: '', card: '', transfer: '', note: '' })
   const [error, setError] = useState<string | null>(null)
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin'] })
   const onError = (e: unknown) => setError(errorMessage(e))
   const addMove = useMutation({
-    mutationFn: () => repo.addCashMove({ date, kind: move.kind, amount: Number(move.amount), concept: move.concept }),
-    onSuccess: async () => {
-      setMove((m) => ({ ...m, amount: '', concept: '' }))
+    mutationFn: async () => {
+      if (move.kind === 'expense') {
+        if (!move.pay) throw new Error('Elige cómo se pagó el gasto.')
+        await repo.addExpense({
+          date,
+          category: move.category,
+          concept: move.concept,
+          amount: Number(move.amount),
+          ...expensePayToInput(move.pay),
+        })
+        return move.pay
+      }
+      await repo.addCashMove({ date, kind: move.kind, amount: Number(move.amount), concept: move.concept })
+      return null
+    },
+    onSuccess: async (pay) => {
+      setMove((m) => ({ ...m, amount: '', concept: '', pay: '', confirmNegative: false }))
       setError(null)
       await refresh()
+      if (pay)
+        toast(
+          pay === 'drawer'
+            ? 'Gasto registrado: salió de la caja'
+            : `Gasto registrado (${expensePayLabels[pay].toLowerCase()}): no toca la caja`,
+        )
     },
     onError,
   })
@@ -108,6 +146,9 @@ export function CashDayView({ date }: { date: LocalDate }) {
     moves: data.moves,
   })
   const status = cashDayStatus(data, today)
+  // A withdrawal, or an expense paid with the drawer's cash, can't leave it below zero without confirming.
+  const leavesDrawer = move.kind === 'out' || (move.kind === 'expense' && move.pay === 'drawer')
+  const wouldGoNegative = !!move.amount && Number(move.amount) > expected
   // One line per method: what it should be, what was counted or read, and the difference.
   const typed = (v: string) => (v === '' ? null : Number(v))
   const lines: Line[] = closed
@@ -192,9 +233,19 @@ export function CashDayView({ date }: { date: LocalDate }) {
             ))}
             <div className="flex justify-between gap-3 border-t border-line pt-2 text-base font-semibold">
               <dt>Debe haber</dt>
-              <dd className="tabular">{money(closed ? closed.expected : expected)}</dd>
+              <dd className={cn('tabular', (closed ? closed.expected : expected) < 0 && 'text-red-700')}>
+                {(closed ? closed.expected : expected) < 0
+                  ? `−${money(-(closed ? closed.expected : expected))}`
+                  : money(closed ? closed.expected : expected)}
+              </dd>
             </div>
           </dl>
+          {(closed ? closed.expected : expected) < 0 && (
+            <Alert tone="danger" title="Salió más efectivo del que entró" className="mt-4">
+              Revisa las salidas: si un gasto se pagó con transferencia o tarjeta, bórralo y regístralo como gasto con
+              esa forma de pago (no sale de la caja). Si no capturaste el fondo inicial, escríbelo arriba.
+            </Alert>
+          )}
           <p className="mt-4 text-[13px] text-fg-muted">
             {cash.paidCount} {cash.paidCount === 1 ? 'cita cobrada' : 'citas cobradas'} y {cash.productPieces}{' '}
             {cash.productPieces === 1 ? 'producto vendido' : 'productos vendidos'} (en citas y mostrador).
@@ -369,47 +420,109 @@ export function CashDayView({ date }: { date: LocalDate }) {
       </Card>
 
       <Card
-        title="Entradas y salidas de efectivo"
-        description="Gastos, compras, retiros o cambio que se agrega a la caja."
+        title="Gastos, retiros y entradas"
+        description="Un gasto dice cómo se pagó: solo «Efectivo de la caja» sale de la caja; transferencia, tarjeta o efectivo de fuera quedan como gasto sin tocar el corte. Retiro: efectivo que sale sin ser gasto (al banco, al dueño…). Entrada: cambio o efectivo que se agrega."
         className="min-w-0"
       >
         {!closed && (
           <form
-            className="mb-4 grid items-end gap-3 sm:grid-cols-[auto_140px_minmax(0,1fr)_auto]"
+            className="mb-4 grid gap-3"
             onSubmit={(e) => {
               e.preventDefault()
               addMove.mutate()
             }}
           >
-            <Segmented<'out' | 'in'>
+            <Segmented<'expense' | 'out' | 'in'>
               label="Tipo de movimiento"
               value={move.kind}
-              onChange={(kind) => setMove((m) => ({ ...m, kind }))}
+              onChange={(kind) => setMove((m) => ({ ...m, kind, confirmNegative: false }))}
               options={[
-                { value: 'out', label: 'Salida' },
+                { value: 'expense', label: 'Gasto' },
+                { value: 'out', label: 'Retiro' },
                 { value: 'in', label: 'Entrada' },
               ]}
             />
-            <Input
-              label="Monto"
-              prefix="$"
-              inputMode="numeric"
-              value={move.amount}
-              onChange={(e) => setMove((m) => ({ ...m, amount: digits(e.target.value) }))}
-            />
-            <Input
-              label="Concepto"
-              placeholder="Ej. compra de toallas"
-              value={move.concept}
-              onChange={(e) => setMove((m) => ({ ...m, concept: e.target.value }))}
-            />
-            <button
-              type="submit"
-              disabled={!move.amount || !move.concept.trim() || addMove.isPending}
-              className={buttonClass({ size: 'sm' })}
+            <div
+              className={cn(
+                'grid items-end gap-3',
+                move.kind === 'expense'
+                  ? 'sm:grid-cols-2 lg:grid-cols-[140px_minmax(0,1fr)_200px_220px]'
+                  : 'sm:grid-cols-[140px_minmax(0,1fr)]',
+              )}
             >
-              Registrar
-            </button>
+              <Input
+                label="Monto"
+                prefix="$"
+                inputMode="numeric"
+                value={move.amount}
+                onChange={(e) => setMove((m) => ({ ...m, amount: digits(e.target.value), confirmNegative: false }))}
+              />
+              <Input
+                label="Concepto"
+                placeholder={
+                  move.kind === 'expense'
+                    ? 'Ej. compra de toallas'
+                    : move.kind === 'out'
+                      ? 'Ej. depósito al banco'
+                      : 'Ej. cambio para la caja'
+                }
+                value={move.concept}
+                onChange={(e) => setMove((m) => ({ ...m, concept: e.target.value }))}
+              />
+              {move.kind === 'expense' && (
+                <>
+                  <Select
+                    label="Categoría"
+                    value={move.category}
+                    onValueChange={(v) => setMove((m) => ({ ...m, category: v as ExpenseCategory }))}
+                    options={Object.entries(expenseCategories).map(([value, label]) => ({ value, label }))}
+                  />
+                  <Select
+                    label="Cómo se pagó"
+                    value={move.pay}
+                    onValueChange={(v) => setMove((m) => ({ ...m, pay: v as ExpensePay, confirmNegative: false }))}
+                    options={[{ value: '', label: 'Elige cómo se pagó' }, ...expensePayOptions]}
+                  />
+                </>
+              )}
+            </div>
+            {leavesDrawer && wouldGoNegative && (
+              <Alert tone="warning" title={`La caja quedaría en −${money(Number(move.amount) - expected)}`}>
+                <p>
+                  Hoy solo hay {money(Math.max(0, expected))} en efectivo según el sistema
+                  {fund ? '' : ' (sin contar el fondo inicial: escríbelo arriba si lo hay)'}. Si se pagó con
+                  transferencia o tarjeta, elige esa forma de pago: no sale de la caja.
+                </p>
+                <label className="mt-2 flex min-h-11 items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={move.confirmNegative}
+                    onChange={(e) => setMove((m) => ({ ...m, confirmNegative: e.target.checked }))}
+                  />
+                  Sí salió de la caja
+                </label>
+              </Alert>
+            )}
+            <div>
+              <button
+                type="submit"
+                disabled={
+                  !move.amount ||
+                  !move.concept.trim() ||
+                  (move.kind === 'expense' && !move.pay) ||
+                  (leavesDrawer && wouldGoNegative && !move.confirmNegative) ||
+                  addMove.isPending
+                }
+                className={buttonClass({ size: 'sm' })}
+              >
+                {move.kind === 'expense'
+                  ? 'Registrar gasto'
+                  : move.kind === 'out'
+                    ? 'Registrar retiro'
+                    : 'Registrar entrada'}
+              </button>
+            </div>
           </form>
         )}
         {data.moves.length ? (
@@ -446,6 +559,31 @@ export function CashDayView({ date }: { date: LocalDate }) {
           </ul>
         ) : (
           <p className="text-sm text-fg-muted">Sin movimientos este día.</p>
+        )}
+        {!!data.expenses?.length && (
+          <div className="mt-4">
+            <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-fg-muted">
+              Gastos del día que no salen de la caja
+            </h3>
+            <ul className="divide-y divide-line rounded-md border border-line" aria-label="Gastos sin efectivo de caja">
+              {data.expenses.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{e.concept}</span>
+                    <span className="text-fg-muted">
+                      {' '}
+                      · {expenseCategories[e.category]} · {e.by}
+                    </span>
+                  </span>
+                  <Badge tone="neutral">{expensePayLabels[e.cashMoveId ? 'drawer' : e.method]}</Badge>
+                  <span className="tabular font-semibold">{money(e.amount)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[13px] text-fg-muted">
+              Cuentan como gasto en Utilidades, pero no cambian lo que debe haber en la caja.
+            </p>
+          </div>
         )}
         <p className="mt-3 text-[13px] text-fg-muted">
           Las formas de pago del día:{' '}

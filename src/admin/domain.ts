@@ -275,6 +275,11 @@ export interface CashDay {
   sales: ProductSale[]
   moves: CashMove[]
   close: DailyClose | null
+  /**
+   * Expenses of the day paid without touching the drawer (transfer, card or cash
+   * from outside). Shown for clarity; owner and manager only (empty otherwise).
+   */
+  expenses?: Expense[]
 }
 
 /** A period of finance data (phase-2 preview). */
@@ -350,8 +355,10 @@ export interface ExpenseInput {
   concept: string
   amount: number
   method: 'cash' | 'card' | 'transfer'
-  /** When it comes from a cash-drawer withdrawal. */
+  /** When it comes from a cash-drawer withdrawal already registered («Contar como gasto»). */
   cashMoveId?: ID | null
+  /** Paid with cash from that day's drawer: also registers the cash move (only with method 'cash'). */
+  fromDrawer?: boolean
 }
 
 /** The Google review link as saved: https only, or empty (falls back to the Maps profile). */
