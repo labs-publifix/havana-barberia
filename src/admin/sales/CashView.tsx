@@ -119,7 +119,7 @@ function CashRangeView({
       </div>
 
       <Card title="Día por día" description="Toca un día para ver su caja completa." className="min-w-0">
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-[12px] text-fg-muted">

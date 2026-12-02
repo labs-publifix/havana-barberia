@@ -45,7 +45,7 @@ function PendingCard({ s, onPay }: { s: StaffTips; onPay: () => void }) {
   const last = s.lines.at(-1)?.date
   return (
     <li className="rounded-lg border border-line bg-raised">
-      <div className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="min-w-0">
           <p className="font-semibold">{s.name}</p>
           <p className="text-[13px] text-fg-muted">
@@ -92,7 +92,7 @@ function PendingCard({ s, onPay }: { s: StaffTips; onPay: () => void }) {
         {open ? 'Ocultar detalle' : 'Ver de qué citas salen'}
       </button>
       {open && (
-        <div className="overflow-x-auto border-t border-line">
+        <div className="relative overflow-x-auto border-t border-line">
           <table className="w-full min-w-[520px] text-sm">
             <thead>
               <tr className="text-left text-[12px] text-fg-muted">
@@ -228,7 +228,7 @@ function History() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full min-w-[520px] text-sm">
                 <thead>
                   <tr className="border-b border-line text-left text-[12px] text-fg-muted">

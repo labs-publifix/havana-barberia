@@ -64,7 +64,7 @@ export function PeriodPicker({
         value={value.unit}
         onChange={pick}
         options={UNITS.filter((u) => units.includes(u.value))}
-        className="max-w-full justify-self-start overflow-x-auto"
+        className="relative max-w-full justify-self-start overflow-x-auto"
       />
       {fixed ? (
         <div className="flex flex-wrap items-center gap-1">

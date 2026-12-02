@@ -96,6 +96,32 @@ export interface Ranked {
   name: string
   count: number
   amount: number
+  /**
+   * Services only: why `amount` (what was really charged) differs from count ×
+   * price. `list` is the catalog price of every one done; `free` the loyalty
+   * free cuts; `discount` the authorized discounts; `other` price changes since
+   * (charged at the price of that day) and edited charges.
+   */
+  breakdown?: { list: number; free: number; freeCount: number; discount: number; other: number }
+}
+
+/**
+ * Split `amount` in whole pesos proportionally to `weights`, so the parts
+ * always add up exactly to `amount` (largest remainder; ties to the first).
+ */
+export function allocate(amount: number, weights: number[]): number[] {
+  const total = weights.reduce((t, w) => t + w, 0)
+  if (total <= 0) return weights.map(() => 0)
+  const raw = weights.map((w) => (w / total) * amount)
+  const out = raw.map(Math.floor)
+  let left = amount - out.reduce((t, x) => t + x, 0)
+  const order = raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1])
+  for (const [, i] of order) {
+    if (left <= 0) break
+    out[i]!++
+    left--
+  }
+  return out
 }
 
 export interface ProfitReport {
@@ -159,14 +185,27 @@ export function profitReport(input: ProfitInput): ProfitReport {
     const priced = a.serviceIds.map((id, i) => {
       const s = input.services.find((x) => x.id === id)
       const list = s?.price ?? 0
-      return {
-        id,
-        name: s?.name ?? 'Servicio',
-        price: list - (i === rewardAt ? (p.rewardAmount ?? list) : 0),
-      }
+      const free = i === rewardAt ? (p.rewardAmount ?? list) : 0
+      return { id, name: s?.name ?? 'Servicio', list, free, price: list - free }
     })
-    const base = priced.reduce((t, x) => t + x.price, 0)
-    for (const x of priced) add(svcMap, x.id, x.name, 1, base > 0 ? Math.round((x.price / base) * p.amount) : 0)
+    // What was charged and the discount, split by each service's price (parts add up exactly).
+    const shares = allocate(
+      p.amount,
+      priced.map((x) => x.price),
+    )
+    const discounts = allocate(
+      p.discount?.amount ?? 0,
+      priced.map((x) => x.price),
+    )
+    priced.forEach((x, i) => {
+      add(svcMap, x.id, x.name, 1, shares[i]!)
+      const r = svcMap.get(x.id)!
+      const b = (r.breakdown ??= { list: 0, free: 0, freeCount: 0, discount: 0, other: 0 })
+      b.list += x.list
+      b.free += x.free
+      if (x.free) b.freeCount++
+      b.discount += discounts[i]!
+    })
     const items = p.products ?? []
     for (const i of items) add(prodMap, i.productId, i.name, i.qty, i.qty * i.price)
     const charge = p.amount + items.reduce((t, i) => t + i.qty * i.price, 0)
@@ -181,6 +220,9 @@ export function profitReport(input: ProfitInput): ProfitReport {
     for (const i of s.items) add(prodMap, i.productId, i.name, i.qty, i.qty * i.price)
     if (s.method === 'card') cardCharged += s.total
   }
+  // Whatever is left between list price and charged: older prices or edited charges.
+  for (const r of svcMap.values())
+    if (r.breakdown) r.breakdown.other = r.breakdown.list - r.breakdown.free - r.breakdown.discount - r.amount
   const topProducts = top(prodMap)
   const productsAmount = topProducts.reduce((t, r) => t + r.amount, 0)
   const units = topProducts.reduce((t, r) => t + r.count, 0)

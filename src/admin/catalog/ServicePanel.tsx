@@ -207,7 +207,7 @@ export function ServicePanel({
               title="Duración y precio"
               hint="El precio es el mismo con cualquier barbero. Cambiarlo no modifica citas ya agendadas."
             >
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                 <Select
                   label="Duración"
                   value={String(form.durationMin)}

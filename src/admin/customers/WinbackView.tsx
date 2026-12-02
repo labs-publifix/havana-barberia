@@ -112,7 +112,7 @@ export function WinbackView({
             setSelected(new Set())
             setResult(null)
           }}
-          className="max-w-full overflow-x-auto"
+          className="relative max-w-full overflow-x-auto"
           options={[
             { value: 'winback', label: `Sin venir +${state.days} días`, count: counts.winback },
             { value: 'new_system', label: 'Importados sin visita', count: counts.new_system },

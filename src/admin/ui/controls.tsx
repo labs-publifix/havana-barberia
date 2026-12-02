@@ -24,7 +24,7 @@ interface ShellProps {
 
 function Shell({ id, label, hideLabel, hint, error, children }: ShellProps) {
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
       <label htmlFor={id} className={cn('text-[13px] font-medium text-fg', hideLabel && 'sr-only')}>
         {label}
       </label>
@@ -193,7 +193,10 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn('inline-flex h-10 items-center gap-0.5 rounded-full bg-fg/[0.06] p-1 coarse:h-11', className)}
+      className={cn(
+        'inline-flex h-10 max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-fg/[0.06] p-1 [scrollbar-width:none] coarse:h-11 [&::-webkit-scrollbar]:hidden',
+        className,
+      )}
     >
       {options.map((o, i) => {
         const on = o.value === value
@@ -208,7 +211,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(o.value)}
             onKeyDown={(e) => onKey(e, i)}
             className={cn(
-              'inline-flex h-full items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors duration-fast',
+              'inline-flex h-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium transition-colors duration-fast',
               'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',
               on ? 'bg-raised text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
             )}

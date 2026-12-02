@@ -30,7 +30,7 @@ function Upcoming({ section, connecting }: { section: Section; connecting?: bool
     <div className="grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader description={section.summary} />
       <Card bodyClassName="p-0">
-        <div className="grid md:grid-cols-[minmax(0,1fr)_260px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_260px]">
           <div className="p-6">
             <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-fg-muted">
               Qué vas a poder hacer aquí

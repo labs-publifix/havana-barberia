@@ -9,7 +9,7 @@ import { Logo } from '@/components/Logo'
  */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh bg-raised text-fg lg:grid-cols-[minmax(0,1.15fr)_minmax(520px,1fr)]">
+    <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] bg-raised text-fg lg:grid-cols-[minmax(0,1.15fr)_minmax(520px,1fr)]">
       <aside data-theme="dark" className="relative hidden overflow-hidden bg-ink-950 lg:block">
         <img
           src={heroLarge}

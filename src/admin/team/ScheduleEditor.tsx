@@ -88,7 +88,10 @@ export function ScheduleEditor({
           const works = ranges.length > 0
           const opts = b ? timeOptions(b[0], b[1]).map((t) => ({ value: t, label: formatTime12(t) })) : []
           return (
-            <li key={d} className="grid gap-3 px-4 py-3 sm:grid-cols-[120px_minmax(0,1fr)] sm:items-start">
+            <li
+              key={d}
+              className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 py-3 sm:grid-cols-[120px_minmax(0,1fr)] sm:items-start"
+            >
               <div className="flex items-center justify-between gap-3 sm:block">
                 <p className="pt-2 text-sm font-semibold">{DAY_NAMES[d]}</p>
                 {!b && <p className="text-[13px] text-fg-muted sm:mt-1">La barbería cierra</p>}

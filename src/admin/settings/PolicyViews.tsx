@@ -47,7 +47,7 @@ function Rule({
   disabled?: boolean
 }) {
   return (
-    <div className="grid gap-x-6 gap-y-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center">
       <div className="min-w-0">
         <p className="text-sm font-semibold">{label}</p>
         <p className="mt-0.5 text-[13px] leading-snug text-fg-muted">{hint}</p>

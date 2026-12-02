@@ -148,7 +148,7 @@ function Absences({ staff, team }: { staff: Staff; team: AdminTeam }) {
             </div>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
             <DatePicker
               label="Desde"
               value={from}
@@ -597,7 +597,7 @@ export function StaffPanel({
                       { value: 'percent', label: '% del servicio' },
                       { value: 'fixed', label: 'Monto fijo' },
                     ]}
-                    className="max-w-full justify-self-start overflow-x-auto"
+                    className="relative max-w-full justify-self-start overflow-x-auto"
                   />
                   <div className="w-48">
                     <Input

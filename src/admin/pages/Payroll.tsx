@@ -21,6 +21,7 @@ import { Card, PageHeader } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { SidePanel } from '../ui/SidePanel'
 import { useToast } from '../ui/Toast'
+import { printPayrollReceipt } from '../payrollReceipt'
 import { isOwnerRole } from '../domain'
 
 const tz = business.hours.timeZone
@@ -357,7 +358,7 @@ export default function Payroll() {
         {rows.length === 0 ? (
           <p className="text-sm text-fg-muted">Sin barberos con ventas en este periodo.</p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2" aria-label="Bonos por barbero">
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2" aria-label="Bonos por barbero">
             {rows.map((r) => (
               <li key={r.staffId} className="rounded-md border border-line p-4">
                 <p className="font-semibold">{r.name}</p>
@@ -422,7 +423,7 @@ export default function Payroll() {
       <Card title="Anticipos" description="Dinero adelantado a un barbero; se descuenta de su pago de la semana.">
         {closed || !isWeek ? null : (
           <form
-            className="grid items-end gap-3 sm:grid-cols-[200px_140px_minmax(0,1fr)_auto]"
+            className="grid grid-cols-[minmax(0,1fr)] items-end gap-3 sm:grid-cols-[200px_140px_minmax(0,1fr)_auto]"
             onSubmit={(e) => {
               e.preventDefault()
               add.mutate()
@@ -525,10 +526,16 @@ export default function Payroll() {
         footer={
           <button
             type="button"
-            onClick={() => window.print()}
+            disabled={!receipt}
+            onClick={() =>
+              receipt &&
+              void printPayrollReceipt({ r: receipt, from, to, closed: !!closed }).catch(() =>
+                toast('No se pudo generar el recibo. Intenta de nuevo.', 'danger'),
+              )
+            }
             className={buttonClass({ variant: 'secondary', size: 'sm' })}
           >
-            <Printer className="size-4" aria-hidden /> Imprimir
+            <Printer className="size-4" aria-hidden /> Imprimir recibo (ticket)
           </button>
         }
       >

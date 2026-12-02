@@ -102,7 +102,10 @@ export function EmailsView() {
             {data.recent.map((e) => {
               const [label, tone] = statusLabels[e.status]
               return (
-                <li key={e.id} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
+                <li
+                  key={e.id}
+                  className="grid grid-cols-[minmax(0,1fr)] gap-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4"
+                >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{e.subject ?? kindLabels[e.kind]}</p>
                     <p className="truncate text-sm text-fg-muted">
@@ -269,7 +272,7 @@ function InviteSettings({ days, limit }: { days: number; limit: number }) {
       description="En Clientes › Por recuperar aparecen quienes no vienen hace más de estos días y no tienen cita. El límite diario cuida tu plan de correos (Resend gratuito: 100 correos al día contando confirmaciones y recordatorios)."
     >
       <form
-        className="grid gap-4 sm:grid-cols-2"
+        className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault()
           save.mutate()

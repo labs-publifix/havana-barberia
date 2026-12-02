@@ -154,7 +154,7 @@ export default function Workbench() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PageHeader description="Piezas base del panel con datos ficticios. Cada sección las irá usando; aquí se revisan densidad, tablas, filtros y paneles." />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-3">
         <StatCard label="Usuarios activos" value={counts.all} icon={Users} detail="Ejemplo de indicador" />
         <StatCard
           label="Con verificación en dos pasos"
@@ -191,7 +191,7 @@ export default function Workbench() {
             label="Filtrar por rol"
             value={role}
             onChange={setRole}
-            className="max-w-full overflow-x-auto"
+            className="relative max-w-full overflow-x-auto"
             options={[
               { value: 'all', label: 'Todos', count: counts.all },
               { value: 'owner', label: 'Dueño', count: counts.owner },
@@ -213,7 +213,7 @@ export default function Workbench() {
         />
       </Card>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <Card title="Botones" description="Píldora; negro para la acción principal sobre claro.">
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className={buttonClass({ size: 'sm' })}>
