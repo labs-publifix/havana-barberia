@@ -182,7 +182,7 @@ export function ProductPanel({
                   <h3 className="text-sm font-semibold">Costo y comisión</h3>
                   <p className="text-[13px] text-fg-muted">Solo los ven dueño y gerente. Puedes dejarlos vacíos.</p>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                   <Input
                     label="Costo"
                     hint="Lo que cuesta producirlo o comprarlo."

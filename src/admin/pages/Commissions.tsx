@@ -60,7 +60,7 @@ export default function Commissions() {
         actions={<PeriodPicker value={period} onChange={setPeriod} today={today} weekStartDay={weekStartDay} />}
       />
       {!rows || !data ? (
-        <div className="grid gap-4 md:grid-cols-2" aria-busy="true">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2" aria-busy="true">
           <Skeleton className="h-48 rounded-lg" />
           <Skeleton className="h-48 rounded-lg" />
         </div>

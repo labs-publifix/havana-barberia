@@ -113,7 +113,7 @@ export function CashClosesView() {
             {!shown.length ? (
               <p className="text-sm text-fg-muted">No hay días con ese estado en el periodo.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[960px] text-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-[12px] text-fg-muted">

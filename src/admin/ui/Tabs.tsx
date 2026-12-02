@@ -39,7 +39,7 @@ export function Tabs<T extends string>({
     <div
       role="tablist"
       aria-label={label}
-      className="flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]"
+      className="relative flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]"
     >
       {tabs.map((t, i) => {
         const on = t.value === value

@@ -409,7 +409,7 @@ export function CompleteDialog({
             onChange={setHasDiscount}
           />
           {hasDiscount && (
-            <div className="grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
               <Input
                 label="Descuento"
                 prefix="$"
@@ -547,7 +547,7 @@ export function CompleteDialog({
                 value={tipMethod ?? method ?? 'cash'}
                 onChange={setTipMethod}
                 options={METHODS.map((m) => ({ value: m.value, label: methodLabels[m.value] }))}
-                className="max-w-full justify-self-start overflow-x-auto"
+                className="relative max-w-full justify-self-start overflow-x-auto"
               />
             </>
           )}

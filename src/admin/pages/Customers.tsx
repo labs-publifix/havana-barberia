@@ -209,7 +209,7 @@ export default function Customers() {
                 label="Filtrar clientes"
                 value={filter}
                 onChange={setFilter}
-                className="max-w-full overflow-x-auto"
+                className="relative max-w-full overflow-x-auto"
                 options={[
                   { value: 'all', label: 'Todos', count: counts.all },
                   { value: 'upcoming', label: 'Con cita', count: counts.upcoming },

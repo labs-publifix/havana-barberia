@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Appointment, Service, Staff } from '@/domain/types'
 import type { PayrollClose, ProductSale } from './finance'
-import { profitReport, type Expense, type ProfitInput } from './profit'
+import { allocate, profitReport, type Expense, type ProfitInput } from './profit'
 
 const tz = 'America/Mexico_City'
 const week = Array.from({ length: 7 }, () => [{ start: '10:00', end: '20:00' }])
@@ -197,5 +197,43 @@ describe('utilidades', () => {
     )
     expect(r.services.amount).toBe(220)
     expect(r.topServices.find((s) => s.id === 'corte')?.amount).toBe(0)
+  })
+})
+
+describe('servicios más vendidos: lo cobrado y por qué difiere del precio', () => {
+  it('reparte lo cobrado de una cita en partes que suman exacto', () => {
+    expect(allocate(333, [280, 220])).toEqual([186, 147])
+    expect(allocate(100, [1, 1, 1])).toEqual([34, 33, 33])
+    expect(allocate(0, [280])).toEqual([0])
+  })
+
+  it('explica la diferencia: corte gratis, descuento y precio anterior', () => {
+    const pay = (amount: number, extra: object = {}) =>
+      ({
+        method: 'cash',
+        amount,
+        tip: 0,
+        tipMethod: 'cash',
+        paidAt: '2026-11-03T19:00:00.000Z',
+        ...extra,
+      }) as Appointment['payment']
+    const r = profitReport(
+      base({
+        appointments: [
+          appt('b1', '2026-11-03', ['corte'], pay(280)),
+          appt('b2', '2026-11-03', ['corte'], pay(0, { rewardServiceId: 'corte', rewardAmount: 280 })),
+          appt('b3', '2026-11-03', ['corte'], pay(230, { discount: { amount: 50, reason: 'Amigo' } })),
+          // Charged when the haircut cost $250.
+          appt('b4', '2026-11-03', ['corte'], pay(250)),
+        ],
+        sales: [],
+      }),
+    )
+    const corte = r.topServices.find((s) => s.id === 'corte')!
+    expect(corte).toMatchObject({ count: 4, amount: 760 })
+    expect(corte.breakdown).toEqual({ list: 1120, free: 280, freeCount: 1, discount: 50, other: 30 })
+    // Everything adds up: list − free − discount − other = charged.
+    const b = corte.breakdown!
+    expect(b.list - b.free - b.discount - b.other).toBe(corte.amount)
   })
 })

@@ -81,7 +81,7 @@ export default function Overview() {
     return (
       <div className="grid gap-6" aria-busy="true">
         {intro}
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-[132px] rounded-lg" />
           ))}
@@ -100,7 +100,7 @@ export default function Overview() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {intro}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-4">
         {/* Next appointment: the most looked-at figure on the shop screen. */}
         <div className="rounded-lg bg-ink-950 p-5 text-white" data-theme="dark">
           <div className="flex items-center justify-between gap-3">

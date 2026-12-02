@@ -215,7 +215,7 @@ function CustomerPicker({
           onChange={(e) => onNewCustomer({ ...newCustomer, name: e.target.value })}
           autoComplete="off"
         />
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
           <Input
             label={phoneOptional ? 'Teléfono (opcional)' : 'Teléfono'}
             type="tel"

@@ -103,7 +103,7 @@ export function FinanceView() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Card title="Nómina" description="Cómo se arma la semana de pago.">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
           <Select
             label="La semana de nómina empieza el"
             value={f.weekStartDay}
@@ -137,7 +137,7 @@ export function FinanceView() {
         title="Propinas"
         description="Se pagan aparte de la nómina, en Cierres › Propinas, con efectivo de la caja."
       >
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2">
           <Input
             label="Descuento a propinas con tarjeta"
             prefix="$"
@@ -189,7 +189,7 @@ export function FinanceView() {
           {f.bonuses.map((b, i) => (
             <li
               key={b.id}
-              className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_110px_120px_auto] md:items-end"
+              className="grid grid-cols-[minmax(0,1fr)] gap-3 px-5 py-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.6fr)_110px_120px_auto] md:items-end"
             >
               <Input label="Nombre del bono" value={b.name} onChange={(e) => setBonus(i, { name: e.target.value })} />
               <Select

@@ -44,7 +44,7 @@ export default function Team() {
 
   if (!team || !catalog) {
     return (
-      <div className="grid gap-4 md:grid-cols-2" aria-busy="true">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2" aria-busy="true">
         <Skeleton className="h-56 rounded-lg" />
         <Skeleton className="h-56 rounded-lg" />
       </div>
@@ -67,7 +67,7 @@ export default function Team() {
         }
       />
 
-      <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3" aria-label="Equipo">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 2xl:grid-cols-3" aria-label="Equipo">
         {team.staff.map((s, i) => {
           const todayRanges = s.schedule[weekdayOf(today)] ?? []
           const count = s.serviceIds === 'all' ? total : s.serviceIds.length

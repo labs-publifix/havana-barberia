@@ -24,6 +24,7 @@ import {
   type ExpenseCategory,
   type ExpensePay,
   type ProfitReport,
+  type Ranked,
 } from '../profit'
 import { Delta } from '../reports/charts'
 import { changePct } from '../reports/metrics'
@@ -183,7 +184,7 @@ export default function Profit() {
           { value: 'servicios', label: 'Servicios' },
           { value: 'productos', label: 'Productos' },
         ]}
-        className="max-w-full justify-self-start overflow-x-auto"
+        className="relative max-w-full justify-self-start overflow-x-auto"
       />
 
       <Card title={`Resultado · ${lines.title}`}>
@@ -237,7 +238,7 @@ export default function Profit() {
         <Warnings r={r} view={view} />
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
         {view === 'todo' && (
           <Card title="Servicios contra productos" description={more ?? 'Sin ventas en este periodo.'}>
             <ShareBar services={r.services.amount} products={r.products.amount} />
@@ -313,7 +314,7 @@ function SummaryRow({
   children?: React.ReactNode
 }) {
   return (
-    <div className="grid gap-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-4">
       <div className="min-w-0">
         <dt className={cn('text-[15px]', strong ? 'font-semibold' : 'text-fg-muted')}>{label}</dt>
         {children && <p className="text-[13px] text-fg-muted">{children}</p>}
@@ -367,25 +368,54 @@ function ShareBar({ services, products }: { services: number; products: number }
   )
 }
 
-function Ranking({ title, unit, items }: { title: string; unit: string; items: ProfitReport['topServices'] }) {
+/** Why a service's charged total differs from its list price (free cuts, discounts, older prices). */
+function breakdownParts(b: NonNullable<Ranked['breakdown']>) {
+  const parts: string[] = []
+  if (b.free) parts.push(`${b.freeCount} ${b.freeCount === 1 ? 'corte gratis' : 'cortes gratis'} −${money(b.free)}`)
+  if (b.discount) parts.push(`descuentos −${money(b.discount)}`)
+  if (b.other > 0) parts.push(`precio anterior o cobro corregido −${money(b.other)}`)
+  if (b.other < 0) parts.push(`cobrado arriba del precio actual +${money(-b.other)}`)
+  return parts
+}
+
+function Ranking({ title, unit, items }: { title: string; unit: string; items: Ranked[] }) {
+  const explained = items.some((x) => x.breakdown && x.breakdown.list !== x.amount)
   return (
-    <Card title={title}>
+    <Card
+      title={title}
+      description={
+        explained
+          ? 'El monto es lo que realmente se cobró. Si no da cantidad × precio, abajo de cada uno dice por qué.'
+          : undefined
+      }
+    >
       {items.length === 0 ? (
         <p className="text-sm text-fg-muted">Sin ventas en este periodo.</p>
       ) : (
-        <ol className="grid gap-2">
-          {items.slice(0, 6).map((x, i) => (
-            <li key={x.id} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-baseline gap-2 text-sm">
-              <span className="tabular text-fg-muted">{i + 1}.</span>
-              <span className="truncate font-medium">{x.name}</span>
-              <span className="tabular text-right">
-                {money(x.amount)}{' '}
-                <span className="text-fg-muted">
-                  · {x.count} {unit}
+        <ol className="grid gap-2.5">
+          {items.slice(0, 6).map((x, i) => {
+            const b = x.breakdown
+            const parts = b && b.list !== x.amount ? breakdownParts(b) : []
+            return (
+              <li key={x.id} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 text-sm">
+                <span className="tabular text-fg-muted">{i + 1}.</span>
+                <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="min-w-0 font-medium">{x.name}</span>
+                  <span className="tabular">
+                    {money(x.amount)}{' '}
+                    <span className="text-fg-muted">
+                      · {x.count} {unit}
+                    </span>
+                  </span>
                 </span>
-              </span>
-            </li>
-          ))}
+                {b && parts.length > 0 && (
+                  <span className="tabular col-start-2 text-[13px] text-fg-muted">
+                    A precio de lista {money(b.list)} · {parts.join(' · ')}
+                  </span>
+                )}
+              </li>
+            )
+          })}
         </ol>
       )}
     </Card>
@@ -482,7 +512,7 @@ function Expenses({
 
         {form && (
           <form
-            className="grid gap-3 rounded-md border border-line p-4 sm:grid-cols-2"
+            className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-md border border-line p-4 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault()
               if (!form.cashMoveId && !pay) {

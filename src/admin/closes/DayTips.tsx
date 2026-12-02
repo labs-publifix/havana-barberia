@@ -63,7 +63,7 @@ export function DayTips({ appointments }: { appointments: Appointment[] }) {
       }
       className="min-w-0"
     >
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[560px] text-sm">
           <thead>
             <tr className="border-b border-line text-left text-[12px] text-fg-muted">
