@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { routes } from '@/app/routes'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Minus, Package, Pencil, Plus, Printer, ShoppingBag } from 'lucide-react'
 import { Alert } from '@/components/ui/Alert'
@@ -39,6 +40,8 @@ interface Ticket {
   ticket: () => TicketData
   /** Counter sale behind this ticket (it can be corrected by the owner). */
   sale?: ProductSale
+  /** Agenda link of the appointment behind this ticket, where its charge is corrected. */
+  fixLink?: string
 }
 
 /** Ventas (phase-2 preview): every ticket of the week (paid appointments and counter sales of products). */
@@ -80,6 +83,7 @@ function TicketsView() {
         method: a.payment!.method,
         total: a.payment!.amount + productsTotalOf(a.payment!) + a.payment!.tip,
         ticket: () => ticketFromAppointment(a, data.services, name(a.staffId)),
+        fixLink: routes.adminAgenda({ fecha: localDate(a.startsAt, tz), cita: a.id }),
       })),
     ...data.sales.map((s) => ({
       id: s.id,
@@ -150,6 +154,17 @@ function TicketsView() {
                   >
                     <Printer className="size-4" aria-hidden />
                   </button>
+                  {isOwner && t.fixLink && (
+                    // The appointment opens in the agenda, with «Corregir cobro» (method, tip, services…).
+                    <Link
+                      to={t.fixLink}
+                      aria-label={`Corregir cobro de ${t.title}`}
+                      title="Corregir cobro"
+                      className="grid size-10 place-items-center rounded-full text-fg-muted hover:bg-fg/5 hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                    >
+                      <Pencil className="size-4" aria-hidden />
+                    </Link>
+                  )}
                   {isOwner && t.sale && (
                     <button
                       type="button"

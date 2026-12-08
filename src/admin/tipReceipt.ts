@@ -121,7 +121,7 @@ export async function tipReceiptPdf(p: TipPayout, opts: { copies?: ReceiptCopy[]
     y += 0.3
     for (const l of p.lines) {
       row(`${dmy(l.date).slice(0, 5)} ${l.customer}`, money(l.amount), 8)
-      if (l.fee) row(`   ${methodLabels[l.method]} ${money(l.tip)} - ${money(l.fee)} terminal`, '', 7.5)
+      if (l.fee) row(`   ${methodLabels[l.method]} ${money(l.tip)} - ${money(l.fee)} comisión`, '', 7.5)
       else if (l.method !== 'cash') row(`   ${methodLabels[l.method]}`, '', 7.5)
     }
     rule()
@@ -130,7 +130,7 @@ export async function tipReceiptPdf(p: TipPayout, opts: { copies?: ReceiptCopy[]
     row('Tarjeta', money(p.byMethod.card))
     row('Transferencia', money(p.byMethod.transfer))
     row('Propinas recibidas', money(p.gross))
-    if (p.fee) row('Descuento terminal', `-${money(p.fee)}`)
+    if (p.fee) row('Comisión por pago con tarjeta', `-${money(p.fee)}`)
     y += 0.6
     row('PAGADO', money(p.amount), 12, true)
     y += 0.4

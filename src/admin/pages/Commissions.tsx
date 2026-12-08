@@ -45,7 +45,10 @@ export default function Commissions() {
             to,
             timeZone: tz,
           }).filter(
-            (r) => r.services > 0 || (r.productSales ?? 0) > 0 || data.staff.find((s) => s.id === r.staffId)?.active,
+            (r) =>
+              // A barber only ever sees their own card.
+              (!isBarber || r.staffId === user.staffId) &&
+              (r.services > 0 || (r.productSales ?? 0) > 0 || data.staff.find((s) => s.id === r.staffId)?.active),
           )
         : null
 
