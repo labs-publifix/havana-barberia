@@ -230,7 +230,7 @@ export function tipPayoutsCsv(payouts: TipPayout[]): (string | number)[][] {
       'Tarjeta',
       'Transferencia',
       'Propinas recibidas',
-      'Descuento terminal',
+      'Comisión por pago con tarjeta',
       'Pagado',
       'Pagó',
       'Estado',
@@ -256,7 +256,14 @@ export function tipPayoutsCsv(payouts: TipPayout[]): (string | number)[][] {
 /** CSV rows: the history grouped by week or month. */
 export function tipHistoryCsv(rows: TipHistoryRow[], group: TipGroup): (string | number)[][] {
   return [
-    [group === 'week' ? 'Semana' : 'Mes', 'Barbero', 'Pagos', 'Propinas recibidas', 'Descuento terminal', 'Pagado'],
+    [
+      group === 'week' ? 'Semana' : 'Mes',
+      'Barbero',
+      'Pagos',
+      'Propinas recibidas',
+      'Comisión por pago con tarjeta',
+      'Pagado',
+    ],
     ...rows.map((r) => [r.label, r.name, r.payouts, r.gross, r.fee, r.amount]),
   ]
 }

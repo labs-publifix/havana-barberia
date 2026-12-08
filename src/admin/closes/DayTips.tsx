@@ -50,7 +50,7 @@ export function DayTips({ appointments }: { appointments: Appointment[] }) {
   return (
     <Card
       title="Propinas del día por barbero"
-      description={`Lo que le toca a cada uno por las propinas de hoy, en todas las formas de pago. Con tarjeta, a las mayores a ${money(rule.over)} se les descuentan ${money(rule.fee)} por la terminal.`}
+      description={`Lo que le toca a cada uno por las propinas de hoy, en todas las formas de pago. Con tarjeta, a las mayores a ${money(rule.over)} se les descuentan ${money(rule.fee)} de comisión por pago con tarjeta.`}
       actions={
         isFinanceRole(user.role) && (
           <Link
@@ -73,7 +73,7 @@ export function DayTips({ appointments }: { appointments: Appointment[] }) {
                   {methodLabels[m]}
                 </th>
               ))}
-              <th className="py-2 pr-3 text-right font-medium">Terminal</th>
+              <th className="py-2 pr-3 text-right font-medium">Comisión tarjeta</th>
               <th className="py-2 text-right font-medium">Le toca</th>
             </tr>
           </thead>

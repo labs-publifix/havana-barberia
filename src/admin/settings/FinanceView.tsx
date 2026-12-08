@@ -144,7 +144,7 @@ export function FinanceView() {
             inputMode="numeric"
             value={f.tipFee}
             onChange={(e) => set({ tipFee: digits(e.target.value).slice(0, 4) })}
-            hint="Lo que se queda la barbería por la terminal."
+            hint="Comisión por pago con tarjeta: lo que se queda la barbería."
           />
           <Input
             label="Solo cuando la propina con tarjeta es mayor a"

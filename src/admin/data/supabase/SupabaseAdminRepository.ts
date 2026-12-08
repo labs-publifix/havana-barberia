@@ -1449,10 +1449,14 @@ export class SupabaseAdminRepository implements AdminRepository {
       ],
     )
     const closeRow = close.data as PayrollCloseRow | null
+    // A barber sees only their own card: the database already hides the others' work,
+    // but every barber's name is public (the site lists them), so filter them out too.
+    const me = (await this.getSession())?.user
+    const own = me?.role === 'barber' ? (id: ID | null) => id === me.staffId : () => true
     return {
-      appointments,
+      appointments: appointments.filter((x) => own(x.staffId)),
       services,
-      staff,
+      staff: staff.filter((s) => own(s.id)),
       commissions: team.commissions,
       commissionHistory: team.commissionHistory,
       advances: (advances.error ? [] : (advances.data as AdvanceRow[])).map(toAdvance),

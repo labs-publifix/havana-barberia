@@ -64,7 +64,7 @@ function PendingCard({ s, onPay }: { s: StaffTips; onPay: () => void }) {
         <div className="grid gap-2 sm:justify-items-end">
           {s.fee !== 0 && (
             <p className="tabular text-[13px] text-fg-muted">
-              Propinas {money(s.tip)} · terminal −{money(s.fee)}
+              Propinas {money(s.tip)} · comisión por pago con tarjeta −{money(s.fee)}
             </p>
           )}
           <p className="text-[12px] text-fg-muted sm:text-right">Total a pagarle</p>
@@ -100,7 +100,7 @@ function PendingCard({ s, onPay }: { s: StaffTips; onPay: () => void }) {
                 <th className="px-3 py-2 font-medium">Cliente</th>
                 <th className="px-3 py-2 font-medium">Forma</th>
                 <th className="px-3 py-2 text-right font-medium">Propina</th>
-                <th className="px-3 py-2 text-right font-medium">Terminal</th>
+                <th className="px-3 py-2 text-right font-medium">Comisión tarjeta</th>
                 <th className="px-4 py-2 text-right font-medium">A pagar</th>
               </tr>
             </thead>
@@ -236,7 +236,7 @@ function History() {
                     <th className="py-2 pr-3 font-medium">Barbero</th>
                     <th className="py-2 pr-3 text-right font-medium">Pagos</th>
                     <th className="py-2 pr-3 text-right font-medium">Propinas</th>
-                    <th className="py-2 pr-3 text-right font-medium">Terminal</th>
+                    <th className="py-2 pr-3 text-right font-medium">Comisión tarjeta</th>
                     <th className="py-2 text-right font-medium">Pagado</th>
                   </tr>
                 </thead>
@@ -394,8 +394,8 @@ export function TipsView() {
         description={
           <>
             Todo lo pendiente por barbero, en efectivo, tarjeta y transferencia. Con tarjeta, de las propinas mayores a{' '}
-            {money(data.rule.over)} se descuentan {money(data.rule.fee)} por la terminal. Se pagan con efectivo de la
-            caja y quedan como salida a nombre del barbero (no es gasto del negocio).
+            {money(data.rule.over)} se descuentan {money(data.rule.fee)} de comisión por pago con tarjeta. Se pagan con
+            efectivo de la caja y quedan como salida a nombre del barbero (no es gasto del negocio).
             {data.separateFrom && (
               <> Propinas desde el {dm(data.separateFrom)}; las anteriores se pagaron en la nómina.</>
             )}
@@ -474,7 +474,7 @@ export function TipsView() {
               ))}
               {paying.fee !== 0 && (
                 <div className="flex justify-between gap-3">
-                  <dt className="text-fg-muted">Descuento terminal</dt>
+                  <dt className="text-fg-muted">Comisión por pago con tarjeta</dt>
                   <dd className="tabular">−{money(paying.fee)}</dd>
                 </div>
               )}
