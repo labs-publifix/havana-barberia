@@ -120,6 +120,29 @@ describe('finance', () => {
     expect(leo!.pay).toBe(112 + 200)
   })
 
+  it('a per-service bonus pays its amount for every service done in the week', () => {
+    const [leo] = earnings({
+      appointments: [
+        appt('a', 'leonardo', '2026-11-02', ['corte-adulto']),
+        appt('b', 'leonardo', '2026-11-03', ['corte-adulto', 'corte-adulto']),
+        appt('c', 'leonardo', '2026-11-10', ['corte-adulto']), // next week
+      ],
+      services: seed.services,
+      staff: seed.staff.filter((s) => s.id === 'leonardo'),
+      commissions: [{ staffId: 'leonardo', mode: 'fixed', value: 0, overrides: {} }],
+      bonusRules: [
+        { id: 'x-servicio', name: 'Por servicio', kind: 'per_service', threshold: null, amount: 5, active: true },
+        { id: 'apagado', name: 'Apagado', kind: 'per_service', threshold: null, amount: 9, active: false },
+      ],
+      from: '2026-11-02',
+      to: '2026-11-08',
+      timeZone: TZ,
+    })
+    expect(leo!.bonuses).toEqual([{ id: 'x-servicio', name: 'Por servicio', amount: 15, count: 3, each: 5 }])
+    expect(leo!.bonusTotal).toBe(15)
+    expect(leo!.pay).toBe(15)
+  })
+
   it('the same service twice (two haircuts) pays commission on both; the free cut covers only one', () => {
     const corte = seed.services.find((x) => x.id === 'corte-adulto')!.price
     const twice = appt('t', 'leonardo', '2026-11-03', ['corte-adulto', 'corte-adulto'])

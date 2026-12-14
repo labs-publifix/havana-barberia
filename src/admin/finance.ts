@@ -15,15 +15,16 @@ export const weekStart = (date: LocalDate, startDay = 1): LocalDate =>
 /**
  * Fixed-amount bonuses the shop configures. "manual" ones (punctuality,
  * attendance) are marked per barber and week in the payroll; "services" and
- * "products" are earned automatically when the barber reaches the threshold.
+ * "products" are earned automatically when the barber reaches the threshold;
+ * "per_service" pays the amount for every service done in the week.
  */
 export interface BonusRule {
   id: ID
   name: string
-  kind: 'manual' | 'services' | 'products'
-  /** Services or product units needed in the week (automatic kinds). */
+  kind: 'manual' | 'services' | 'products' | 'per_service'
+  /** Services or product units needed in the week (goal kinds). */
   threshold: number | null
-  /** Whole pesos; null until the shop captures it. */
+  /** Whole pesos (per service for "per_service"); null until the shop captures it. */
   amount: number | null
   active: boolean
 }
@@ -93,7 +94,7 @@ export function financeSettingsError(f: FinanceSettings): string | null {
     if (b.amount !== null && (!Number.isInteger(b.amount) || b.amount < 0 || b.amount > 100000))
       return `Escribe el monto de «${name}» en pesos, sin centavos.`
     if (
-      b.kind !== 'manual' &&
+      (b.kind === 'services' || b.kind === 'products') &&
       b.threshold !== null &&
       (!Number.isInteger(b.threshold) || b.threshold < 1 || b.threshold > 999)
     )
@@ -159,8 +160,8 @@ export interface BarberEarnings {
   tipsApart?: number
   /** Advances (anticipos) given during the week. */
   advances: number
-  /** Bonuses earned this week (fixed amounts). */
-  bonuses: { id: ID; name: string; amount: number }[]
+  /** Bonuses earned this week; a per-service bonus also says how many services and how much each. */
+  bonuses: { id: ID; name: string; amount: number; count?: number; each?: number }[]
   bonusTotal: number
   /** commission + tips + bonuses − advances. */
   pay: number
@@ -298,9 +299,15 @@ export function earnings(input: {
       .filter((b) =>
         b.kind === 'manual'
           ? (input.bonusAwards ?? []).some((w) => w.staffId === s.id && w.bonusId === b.id && w.weekStart === from)
-          : b.threshold !== null && count[b.kind] >= b.threshold,
+          : b.kind === 'per_service'
+            ? count.services > 0
+            : b.threshold !== null && count[b.kind] >= b.threshold,
       )
-      .map((b) => ({ id: b.id, name: b.name, amount: b.amount! }))
+      .map((b) =>
+        b.kind === 'per_service'
+          ? { id: b.id, name: b.name, amount: b.amount! * count.services, count: count.services, each: b.amount! }
+          : { id: b.id, name: b.name, amount: b.amount! },
+      )
     const bonusTotal = bonuses.reduce((t, b) => t + b.amount, 0)
     return {
       staffId: s.id,

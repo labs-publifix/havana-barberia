@@ -159,7 +159,8 @@ export function EditAppointmentPanel({
             })}
           </ul>
           <p className="text-[13px] text-fg-muted">
-            La duración y el precio se recalculan; si ya no cabe con el barbero, te avisamos.
+            La duración y el precio se recalculan. Si la cita ya empezó, los servicios se agregan aunque el tiempo no
+            alcance antes de la siguiente cita; si aún no empieza y ya no cabe, te avisamos.
           </p>
         </section>
 
