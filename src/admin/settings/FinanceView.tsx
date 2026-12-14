@@ -17,6 +17,7 @@ const kindLabels: Record<BonusRule['kind'], string> = {
   manual: 'Se marca a mano cada semana',
   services: 'Meta de servicios en la semana',
   products: 'Productos vendidos en la semana',
+  per_service: 'Por cada servicio de la semana',
 }
 
 interface Row {
@@ -80,7 +81,7 @@ export function FinanceView() {
           id: b.id,
           name: b.name,
           kind: b.kind,
-          threshold: b.kind === 'manual' || b.threshold === '' ? null : Number(b.threshold),
+          threshold: b.kind === 'manual' || b.kind === 'per_service' || b.threshold === '' ? null : Number(b.threshold),
           amount: b.amount === '' ? null : Number(b.amount),
           active: b.active,
         })),
@@ -159,7 +160,7 @@ export function FinanceView() {
 
       <Card
         title="Bonos"
-        description="Montos fijos que se suman a la nómina. Captura el monto para activarlos."
+        description="Se suman a la nómina. Un monto fijo por semana, o «Por cada servicio»: el monto por cada servicio que el barbero hizo en la semana. Captura el monto para activarlos."
         actions={
           <button
             type="button"
@@ -198,7 +199,7 @@ export function FinanceView() {
                 onValueChange={(kind) => setBonus(i, { kind: kind as Row['kind'] })}
                 options={(Object.keys(kindLabels) as Row['kind'][]).map((k) => ({ value: k, label: kindLabels[k] }))}
               />
-              {b.kind === 'manual' ? (
+              {b.kind === 'manual' || b.kind === 'per_service' ? (
                 <span className="hidden md:block" />
               ) : (
                 <Input
@@ -210,7 +211,7 @@ export function FinanceView() {
                 />
               )}
               <Input
-                label="Monto"
+                label={b.kind === 'per_service' ? 'Por servicio' : 'Monto'}
                 prefix="$"
                 inputMode="numeric"
                 placeholder="—"

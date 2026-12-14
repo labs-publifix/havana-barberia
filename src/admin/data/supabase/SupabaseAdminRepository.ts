@@ -929,7 +929,7 @@ export class SupabaseAdminRepository implements AdminRepository {
           id: b.id,
           name: b.name.trim(),
           kind: b.kind,
-          threshold: b.kind === 'manual' ? null : b.threshold,
+          threshold: b.kind === 'manual' || b.kind === 'per_service' ? null : b.threshold,
           amount: b.amount,
           active: b.active,
           sort: i + 1,
@@ -1237,7 +1237,9 @@ export class SupabaseAdminRepository implements AdminRepository {
     })
     if (error) {
       if (error.code === '23P01')
-        throw new InvalidRequestError('Con esos servicios se encima con otra cita del barbero.')
+        throw new InvalidRequestError(
+          'Con esos servicios se encima con otra cita del barbero. Si ya lo atendiste, agrégalos al cobrar: «Completar y cobrar › Agregar servicios».',
+        )
       friendly(error)
     }
     return (await this.appointment(id))!

@@ -55,4 +55,31 @@ describe('CompleteDialog', () => {
       undefined, // no correction reason when charging
     )
   })
+
+  it('correcting cash to card moves the tip too (paid the same way)', async () => {
+    const onConfirm = vi.fn()
+    const user = userEvent.setup()
+    const charged = { ...a, serviceIds: ['corte'] } as Appointment
+    render(
+      <CompleteDialog
+        appointment={charged}
+        open
+        busy={false}
+        error={null}
+        onCancel={() => {}}
+        onConfirm={onConfirm}
+        correcting={{ method: 'cash', amount: 280, tip: 50, tipMethod: 'cash' } as Appointment['payment'] & object}
+        services={[{ id: 'corte', name: 'Corte', price: 280, durationMin: 45, active: true } as never]}
+        canAuthorize
+      />,
+    )
+    await user.click(screen.getAllByRole('radio', { name: 'Tarjeta' })[0]!)
+    await user.type(screen.getByLabelText('Motivo de la corrección'), 'Fue con tarjeta')
+    await user.click(screen.getByRole('button', { name: /Guardar corrección/ }))
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'card', tip: 50, tipMethod: 'card' }),
+      expect.any(Boolean),
+      'Fue con tarjeta',
+    )
+  })
 })

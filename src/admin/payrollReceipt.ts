@@ -47,7 +47,13 @@ export function payrollReceiptLines({ r }: PayrollReceiptInput): [string, string
     ['Productos vendidos', `${r.products} · ${money(r.productSales ?? 0)}`],
     ['Comisión', money(r.commission)],
     ...(r.tips ? ([['Propinas', money(r.tips)]] as [string, string][]) : []),
-    ...r.bonuses.map((b) => [`Bono: ${b.name}`, money(b.amount)] as [string, string]),
+    ...r.bonuses.map(
+      (b) =>
+        [`Bono: ${b.name}${b.count ? ` (${b.count} × ${money(b.each ?? 0)})` : ''}`, money(b.amount)] as [
+          string,
+          string,
+        ],
+    ),
     ...(r.advances ? ([['Anticipos', `-${money(r.advances)}`]] as [string, string][]) : []),
   ]
 }

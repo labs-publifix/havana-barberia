@@ -92,7 +92,8 @@ export function CompleteDialog({
     setMethod(c && !c.splits?.length ? c.method : null)
     setHasTip(!!c?.tip)
     setTip(c?.tip ? String(c.tip) : '')
-    setTipMethod(c?.tip ? c.tipMethod : null)
+    // A tip paid like the rest follows the payment method: correcting cash → card moves the tip too.
+    setTipMethod(c?.tip && (c.splits?.length || c.tipMethod !== c.method) ? c.tipMethod : null)
     setLocal(null)
     setUseReward(!!c?.rewardServiceId)
     setQty(Object.fromEntries((c?.products ?? []).map((i) => [i.productId, i.qty])))
@@ -555,7 +556,7 @@ export function CompleteDialog({
 
         <Switch
           label="Imprimir ticket al completar"
-          description="Ticket de 80 mm en PDF. También puedes imprimirlo o descargarlo después desde la cita."
+          description="Ticket de 58 mm en PDF. También puedes imprimirlo o descargarlo después desde la cita."
           checked={print}
           onChange={togglePrint}
         />

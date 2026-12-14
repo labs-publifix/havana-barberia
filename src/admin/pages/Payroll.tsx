@@ -409,7 +409,9 @@ export default function Payroll() {
                     .filter((b) => !manualBonuses.some((m) => m.id === b.id))
                     .map((b) => (
                       <p key={b.id} className="flex justify-between text-sm">
-                        <span>{b.name} (meta alcanzada)</span>
+                        <span>
+                          {b.name} ({b.count ? `${b.count} servicios × ${money(b.each ?? 0)}` : 'meta alcanzada'})
+                        </span>
                         <span className="tabular font-medium">{money(b.amount)}</span>
                       </p>
                     ))}
@@ -552,7 +554,13 @@ export default function Payroll() {
                   ...((receipt.tipsApart ?? 0) > 0
                     ? ([['Propinas pagadas aparte (no se suman)', money(receipt.tipsApart!)]] as const)
                     : []),
-                  ...receipt.bonuses.map((b) => [`Bono: ${b.name}`, money(b.amount)] as const),
+                  ...receipt.bonuses.map(
+                    (b) =>
+                      [
+                        `Bono: ${b.name}${b.count ? ` (${b.count} × ${money(b.each ?? 0)})` : ''}`,
+                        money(b.amount),
+                      ] as const,
+                  ),
                   ['Anticipos', receipt.advances ? `−${money(receipt.advances)}` : '—'],
                 ] as const
               ).map(([k, v]) => (

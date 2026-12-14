@@ -353,7 +353,7 @@ describe('MockBookingRepository · staff actions', () => {
   })
 
   it('corrections: edit an open appointment; void or correct a charge (stamps follow, time kept); closed day blocks', async () => {
-    const { r } = repoAt('09:00')
+    const { r, setNow } = repoAt('09:00')
     const book = (startsAt: string) =>
       r.adminCreateAppointment({
         serviceIds: ['corte-adulto'],
@@ -370,6 +370,15 @@ describe('MockBookingRepository · staff actions', () => {
       notes: 'Viene con su hermano',
     })
     expect(edited).toMatchObject({ durationMin: a.durationMin * 2, totalPrice: a.totalPrice * 2 })
+
+    // Already started and the next appointment is right after: the services are added anyway and its time stops there.
+    const c = await book('12:30')
+    const next = await book('13:15')
+    const future = { serviceIds: ['corte-adulto', 'corte-adulto'], customerId: c.customerId, notes: '' }
+    await expect(r.adminEditAppointment(c.id, future)).rejects.toThrow('Agregar servicios')
+    setNow('12:50')
+    const extra = await r.adminEditAppointment(c.id, future)
+    expect(extra).toMatchObject({ totalPrice: c.totalPrice * 2, endsAt: next.startsAt })
 
     const b = await book('15:00')
     await r.adminSetStatus(b.id, 'completed', CASH)

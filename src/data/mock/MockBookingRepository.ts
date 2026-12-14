@@ -1096,9 +1096,26 @@ export class MockBookingRepository implements BookingRepository {
       const customer = this.db.customers.find((c) => c.id === change.customerId)
       if (!customer) throw new NotFoundError('ese cliente')
       const durationMin = services.reduce((t, s) => t + s.durationMin, 0)
-      const endsAt = new Date(Date.parse(a.startsAt) + durationMin * 60000).toISOString()
+      let endsAt = new Date(Date.parse(a.startsAt) + durationMin * 60000).toISOString()
+      // Already started: the barber did more than was booked. Charge it all; the time stops at the next appointment.
+      if (Date.parse(a.startsAt) <= this.now().getTime()) {
+        const next = this.db.appointments
+          .filter(
+            (o) =>
+              o.id !== a.id &&
+              o.staffId === a.staffId &&
+              isActiveStatus(o.status) &&
+              o.startsAt > a.startsAt &&
+              o.startsAt < endsAt,
+          )
+          .map((o) => o.startsAt)
+          .sort()[0]
+        if (next) endsAt = next
+      }
       if (this.conflicts(a.staffId, a.startsAt, endsAt, a.id))
-        throw new InvalidRequestError('Con esos servicios se encima con otra cita del barbero.')
+        throw new InvalidRequestError(
+          'Con esos servicios se encima con otra cita del barbero. Si ya lo atendiste, agrégalos al cobrar: «Completar y cobrar › Agregar servicios».',
+        )
       Object.assign(a, {
         serviceIds: [...change.serviceIds],
         durationMin,
@@ -1480,7 +1497,7 @@ export class MockBookingRepository implements BookingRepository {
         bonuses: input.bonuses.map((b) => ({
           ...b,
           name: b.name.trim(),
-          threshold: b.kind === 'manual' ? null : b.threshold,
+          threshold: b.kind === 'manual' || b.kind === 'per_service' ? null : b.threshold,
         })),
       }
       this.db.finance = settings
