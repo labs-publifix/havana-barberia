@@ -410,7 +410,11 @@ export default function Payroll() {
                     .map((b) => (
                       <p key={b.id} className="flex justify-between text-sm">
                         <span>
-                          {b.name} ({b.count ? `${b.count} servicios × ${money(b.each ?? 0)}` : 'meta alcanzada'})
+                          {b.name} (
+                          {b.count
+                            ? `${b.count} ${b.count === 1 ? 'servicio' : 'servicios'} × ${money(b.each ?? 0)}`
+                            : 'meta alcanzada'}
+                          )
                         </span>
                         <span className="tabular font-medium">{money(b.amount)}</span>
                       </p>
