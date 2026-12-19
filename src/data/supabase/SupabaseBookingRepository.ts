@@ -8,7 +8,7 @@ import type {
   Staff,
 } from '@/domain/types'
 import { must, supabase } from '@/lib/supabase'
-import { computeSlots, staffForServices, totalDuration } from '@/lib/availability'
+import { computeSlots, servicesFor, staffForServices, totalDuration } from '@/lib/availability'
 import { addDays, zonedInstant } from '@/lib/time'
 import { humanCheck } from '@/lib/turnstile'
 import type { BookingRepository, ServiceCatalog, SlotQuery } from '../BookingRepository'
@@ -104,8 +104,9 @@ export class SupabaseBookingRepository implements BookingRepository {
       this.listServices(),
     ])
     const settings = must<SettingsRow & { time_zone: string }>(settingsRes)
-    const services = catalog.services.filter((s) => q.serviceIds.includes(s.id))
-    if (!services.length || services.length !== q.serviceIds.length) return []
+    // Repeats count (two kids' haircuts = twice the time).
+    const services = servicesFor(catalog.services, q.serviceIds, false)
+    if (!services) return []
     const tz = settings.time_zone
     const busy = must<BusyRow[]>(
       await db.rpc('busy_slots', {

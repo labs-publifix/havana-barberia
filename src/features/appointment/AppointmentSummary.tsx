@@ -3,6 +3,7 @@ import type { Appointment, Service, Staff } from '@/domain/types'
 import { Avatar } from '@/components/booking/Avatar'
 import { StatusBadge } from '@/components/ui/Badge'
 import { business } from '@/config/business'
+import { lineName, serviceLines } from '@/lib/serviceLines'
 import { capitalize, durationLabel, formatDateLong, formatTime12, localDate, localTime, money } from '@/lib/time'
 
 export function AppointmentSummary({
@@ -46,10 +47,10 @@ export function AppointmentSummary({
         <li className="flex gap-3">
           <Scissors className={icon} strokeWidth={1.75} aria-hidden />
           <span className="grid flex-1 gap-1">
-            {items.map((s) => (
+            {serviceLines(items).map(({ service: s, qty }) => (
               <span key={s.id} className="flex justify-between gap-3">
-                <span>{s.name}</span>
-                <span className="tabular text-fg-muted">{money(s.price)}</span>
+                <span>{lineName(s.name, qty)}</span>
+                <span className="tabular text-fg-muted">{money(s.price * qty)}</span>
               </span>
             ))}
           </span>

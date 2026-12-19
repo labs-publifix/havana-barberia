@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Pencil, Plus, X } from 'lucide-react'
+import { ArrowRight, Minus, Pencil, Plus, X } from 'lucide-react'
 import type { LocalDate, Service, Slot, StaffChoice } from '@/domain/types'
 import { SimpleHeader } from '@/components/layout/SimpleHeader'
 import { StepIndicator } from '@/components/booking/StepIndicator'
@@ -26,6 +26,7 @@ import { business } from '@/config/business'
 import { usePolicy } from '@/app/queries'
 import { BookingLimitError, SlotUnavailableError } from '@/data'
 import { formatMxPhone, normalizeMxPhone } from '@/lib/phone'
+import { lineName, MAX_BOOKING_SERVICES, serviceLines } from '@/lib/serviceLines'
 import { capitalize, durationLabel, formatDateLong, formatTime12, localTime, money } from '@/lib/time'
 
 type Step = '1' | '2' | '3' | '4' | 'resumen'
@@ -119,11 +120,27 @@ export default function Booking() {
     window.scrollTo(0, 0)
   }, [step])
 
-  const toggleService = (id: string) => {
-    const next = serviceIds.includes(id) ? serviceIds.filter((x) => x !== id) : [...serviceIds, id]
+  const setIds = (next: string[]) => {
     update({ servicios: next.join(','), hora: null })
     setConflict(null)
   }
+  // Catalog card: adds the service, or removes every copy of it when already chosen.
+  const toggleService = (id: string) =>
+    setIds(
+      serviceIds.includes(id)
+        ? serviceIds.filter((x) => x !== id)
+        : serviceIds.length < MAX_BOOKING_SERVICES
+          ? [...serviceIds, id]
+          : serviceIds,
+    )
+  // The same service more than once (e.g. two kids' haircuts): one more, or one less.
+  const addOne = (id: string) => serviceIds.length < MAX_BOOKING_SERVICES && setIds([...serviceIds, id])
+  const removeOne = (id: string) => {
+    const at = serviceIds.lastIndexOf(id)
+    setIds(serviceIds.filter((_, i) => i !== at))
+  }
+  const lines = serviceLines(services)
+  const full = serviceIds.length >= MAX_BOOKING_SERVICES
 
   const onDateChange = useCallback(
     (d: LocalDate) => {
@@ -265,28 +282,52 @@ export default function Booking() {
                   Tus servicios
                 </h2>
                 <ul className="grid gap-2">
-                  {services.map((s) => (
+                  {lines.map(({ service: s, qty }) => (
                     <li
                       key={s.id}
-                      className="flex items-center gap-3 rounded-lg border-[1.5px] border-selected-border bg-selected p-3 pl-4"
+                      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border-[1.5px] border-selected-border bg-selected p-3 pl-4"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-40">
                         <p className="t-h4">{s.name}</p>
                         <p className="tabular text-sm text-fg-muted">
-                          {durationLabel(s.durationMin)} · {money(s.price)}
+                          {durationLabel(s.durationMin * qty)} · {money(s.price * qty)}
+                          {qty > 1 && ` (${qty} × ${money(s.price)})`}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => toggleService(s.id)}
-                        aria-label={`Quitar ${s.name}`}
-                        className="grid size-tap shrink-0 place-items-center rounded-full hover:bg-fg/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-                      >
-                        <X className="size-5" strokeWidth={1.75} aria-hidden />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => removeOne(s.id)}
+                          aria-label={qty > 1 ? `Quitar uno de ${s.name}` : `Quitar ${s.name}`}
+                          className="grid size-tap place-items-center rounded-full hover:bg-fg/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
+                        >
+                          {qty > 1 ? (
+                            <Minus className="size-5" strokeWidth={1.75} aria-hidden />
+                          ) : (
+                            <X className="size-5" strokeWidth={1.75} aria-hidden />
+                          )}
+                        </button>
+                        <span className="tabular w-6 text-center font-semibold" aria-label={`Cantidad de ${s.name}`}>
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => addOne(s.id)}
+                          disabled={full}
+                          aria-label={`Agregar otro ${s.name}`}
+                          className="grid size-tap place-items-center rounded-full hover:bg-fg/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-40 disabled:hover:bg-transparent"
+                        >
+                          <Plus className="size-5" strokeWidth={1.75} aria-hidden />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
+                <p className="text-sm text-fg-muted">
+                  {full
+                    ? `Máximo ${MAX_BOOKING_SERVICES} servicios por cita.`
+                    : '¿Vienen dos? Usa + para agendar el mismo servicio otra vez (p. ej. 2 cortes de niño).'}
+                </p>
                 {!showCatalog && (
                   <Button variant="secondary" onClick={() => setShowCatalog(true)} className="justify-self-start">
                     <Plus className="size-5" strokeWidth={1.75} aria-hidden />
@@ -496,10 +537,10 @@ function Review({
           <div className="min-w-0 flex-1">
             <p className="t-overline text-fg-muted">Servicios</p>
             <ul className="mt-1 grid gap-1">
-              {services.map((s) => (
+              {serviceLines(services).map(({ service: s, qty }) => (
                 <li key={s.id} className="flex justify-between gap-3">
-                  <span>{s.name}</span>
-                  <span className="tabular text-fg-muted">{money(s.price)}</span>
+                  <span>{lineName(s.name, qty)}</span>
+                  <span className="tabular text-fg-muted">{money(s.price * qty)}</span>
                 </li>
               ))}
             </ul>

@@ -66,6 +66,7 @@ import {
   SlotUnavailableError,
 } from '../errors'
 import { createSeed, DEMO_APPOINTMENT_TOKEN, MOCK_DB_VERSION, type MockDb } from './seed'
+import { MAX_BOOKING_SERVICES } from '@/lib/serviceLines'
 import { payoutFrom, pendingTips, tipsByStaff, type TipPayout, type TipsOverview } from '@/admin/tips'
 
 const STORAGE_KEY = 'havana:mock-db'
@@ -320,9 +321,10 @@ export class MockBookingRepository implements BookingRepository {
       if (!input.privacyAccepted) throw new InvalidRequestError('Acepta el aviso de privacidad para continuar.')
       if (!phone || !email || !name) throw new InvalidRequestError('Revisa tu nombre, teléfono y correo.')
 
-      const services = this.db.services.filter((s) => s.active && input.serviceIds.includes(s.id))
-      if (services.length === 0 || services.length !== input.serviceIds.length)
-        throw new InvalidRequestError('Alguno de los servicios ya no está disponible.')
+      if (input.serviceIds.length > MAX_BOOKING_SERVICES) throw new InvalidRequestError('Elige tus servicios.')
+      // Repeats count (two kids' haircuts = twice the time and price).
+      const services = servicesFor(this.db.services, input.serviceIds)
+      if (!services) throw new InvalidRequestError('Alguno de los servicios ya no está disponible.')
 
       const date = localDate(input.startsAt, businessHours.timeZone)
       const slots = this.slotsFor({ serviceIds: input.serviceIds, staffId: input.staffId, date })

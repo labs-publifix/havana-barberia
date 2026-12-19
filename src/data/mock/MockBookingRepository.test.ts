@@ -89,6 +89,18 @@ describe('MockBookingRepository', () => {
     expect(await r.getLoyaltyCardByToken(a.loyaltyToken!)).toMatchObject({ stamps: 0, goal: 10 })
   })
 
+  it('books the same service twice (two kids): twice the time and price', async () => {
+    const r = repo()
+    const one = r.snapshot().services.find((x) => x.id === 'corte-nino')!
+    const a = await r.createAppointment({ ...booking(iso(MONDAY, '10:00')), serviceIds: ['corte-nino', 'corte-nino'] })
+    expect(a).toMatchObject({
+      serviceIds: ['corte-nino', 'corte-nino'],
+      durationMin: one.durationMin * 2,
+      totalPrice: one.price * 2,
+    })
+    expect(Date.parse(a.endsAt) - Date.parse(a.startsAt)).toBe(one.durationMin * 2 * 60000)
+  })
+
   it('limits each customer to 2 upcoming appointments', async () => {
     const r = repo()
     await r.createAppointment(booking(iso(MONDAY, '10:00')))

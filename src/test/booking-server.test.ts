@@ -2,6 +2,7 @@ import {
   changeAllowed,
   cleanRequest,
   pickSlot,
+  priceOf,
   type Busy,
   type Catalog,
 } from '../../supabase/functions/_shared/booking'
@@ -99,6 +100,17 @@ describe('online booking on the server', () => {
     const clean = cleanRequest(request)
     if ('code' in clean) throw new Error(clean.message)
     expect(pickSlot(catalog, [], clean, now)).toMatchObject({ startsAt: at4pm, available: true, staffId: 'leonardo' })
+  })
+
+  it('books the same service twice (two kids): double time and price, up to 6 services', () => {
+    const two = cleanRequest({ ...request, serviceIds: ['corte', 'corte'] })
+    if ('code' in two) throw new Error(two.message)
+    expect(two.serviceIds).toEqual(['corte', 'corte'])
+    expect(priceOf(catalog, two.serviceIds)).toEqual({ durationMin: 90, totalPrice: 560 })
+    const slot = pickSlot(catalog, [], two, now)
+    expect(slot).toMatchObject({ startsAt: at4pm, available: true })
+    expect('endsAt' in slot && Date.parse(slot.endsAt) - Date.parse(at4pm)).toBe(90 * 60000)
+    expect(cleanRequest({ ...request, serviceIds: Array(7).fill('corte') })).toMatchObject({ code: 'invalid_request' })
   })
 
   it('refuses a busy time and offers the nearest ones', () => {

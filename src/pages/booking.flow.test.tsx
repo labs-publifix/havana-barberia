@@ -62,6 +62,35 @@ describe('booking flow', () => {
     expect(screen.getByRole('button', { name: '10:00 a. m.' })).toBeEnabled()
   })
 
+  it('books the same service twice (two kids) and confirms it', async () => {
+    const { user } = renderApp('/reservar', { db: emptyDb(NOW) })
+    await user.click(await screen.findByRole('button', { name: /Corte de niño/ }))
+    await user.click(screen.getByRole('button', { name: 'Agregar otro Corte de niño' }))
+    expect(screen.getByLabelText('Cantidad de Corte de niño')).toHaveTextContent('2')
+    expect(screen.getByText('2 servicios · 1 h')).toBeInTheDocument()
+    expect(screen.getAllByText('$440').length).toBeGreaterThan(0)
+    // One less, then back to two.
+    await user.click(screen.getByRole('button', { name: 'Quitar uno de Corte de niño' }))
+    expect(screen.getByText('1 servicio · 30 min')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Agregar otro Corte de niño' }))
+    await user.click(continueBtn())
+    await user.click(await screen.findByRole('radio', { name: /Isaac Fuentes/ }))
+    await user.click(continueBtn())
+    expect(await screen.findByRole('heading', { name: 'Lunes 2 de noviembre' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: '10:00 a. m.' }))
+    await user.click(continueBtn())
+    await user.type(screen.getByLabelText('Nombre'), 'Ana López')
+    await user.type(screen.getByLabelText('Teléfono celular'), '(442) 123-4567')
+    await user.type(screen.getByLabelText('Correo electrónico'), 'ana@correo.com')
+    await user.click(screen.getByRole('checkbox'))
+    await user.click(continueBtn())
+    expect(await screen.findByText('2 × Corte de niño')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirmar cita' }))
+    expect(await screen.findByRole('heading', { name: /Tu cita está agendada/ })).toBeInTheDocument()
+    expect(screen.getByText('2 × Corte de niño')).toBeInTheDocument()
+    expect(screen.getByText(/10:00 a\. m\. – 11:00 a\. m\./)).toBeInTheDocument()
+  })
+
   it('validates contact details and keeps what was typed', async () => {
     const { user } = renderApp('/reservar?paso=3&servicios=corte-adulto&barbero=isaac&fecha=2026-11-02', {
       db: emptyDb(NOW),
