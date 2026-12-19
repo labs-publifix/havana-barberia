@@ -77,6 +77,21 @@ export function dayBounds(iso: string, timeZone: string): { date: string; from: 
   }
 }
 
+/**
+ * The chosen services in order, repeats included (two kids' haircuts count twice
+ * in time and price); null when one is unknown or inactive.
+ */
+function chosenServices(catalog: Catalog, ids: string[]): Row[] | null {
+  if (!ids.length) return null
+  const out: Row[] = []
+  for (const id of ids) {
+    const s = catalog.services.find((x: Row) => x.id === id && x.active)
+    if (!s) return null
+    out.push(s)
+  }
+  return out
+}
+
 /** Slots of one day exactly as the site computes them. */
 export function slotsFor(
   catalog: Catalog,
@@ -84,8 +99,9 @@ export function slotsFor(
   q: { serviceIds: string[]; staffId: string; date: string; excludeAppointmentId?: string },
   now: Date,
 ): Slot[] {
-  const services = catalog.services.map(toService).filter((s: Row) => s.active && q.serviceIds.includes(s.id))
-  if (!services.length || services.length !== q.serviceIds.length) return []
+  const chosen = chosenServices(catalog, q.serviceIds)
+  if (!chosen) return []
+  const services = chosen.map(toService)
   const staff = catalog.staff.map((r) => toStaff(r, catalog.links)).filter((s: Row) => s.active)
   const candidates = staffForServices(staff, q.serviceIds)
   return computeSlots({
@@ -129,7 +145,8 @@ export function cleanRequest(body: Row): CleanRequest | Failure {
   if (!body || typeof body !== 'object') return fail.invalid('Solicitud inválida.')
   if (body.privacyAccepted !== true) return fail.invalid('Acepta el aviso de privacidad para continuar.')
   const ids = Array.isArray(body.serviceIds) ? body.serviceIds.filter((x: unknown) => typeof x === 'string') : []
-  if (!ids.length || ids.length > 6 || new Set(ids).size !== ids.length) return fail.invalid('Elige tus servicios.')
+  // The same service may repeat (e.g. two kids' haircuts); at most 6 in one booking.
+  if (!ids.length || ids.length > 6) return fail.invalid('Elige tus servicios.')
   const staffId = typeof body.staffId === 'string' && body.staffId ? body.staffId : 'any'
   const startsAt = typeof body.startsAt === 'string' && !Number.isNaN(Date.parse(body.startsAt)) ? body.startsAt : ''
   if (!startsAt) return fail.invalid('Elige un horario.')
@@ -152,10 +169,7 @@ export function cleanRequest(body: Row): CleanRequest | Failure {
 export function pickSlot(catalog: Catalog, busy: Busy[], req: CleanRequest, now: Date): Slot | Failure {
   const { date } = dayBounds(req.startsAt, timeZoneOf(catalog.settings))
   const slots = slotsFor(catalog, busy, { serviceIds: req.serviceIds, staffId: req.staffId, date }, now)
-  if (
-    !slots.length &&
-    catalog.services.filter((s) => s.active && req.serviceIds.includes(s.id)).length !== req.serviceIds.length
-  )
+  if (!slots.length && !chosenServices(catalog, req.serviceIds))
     return fail.invalid('Alguno de los servicios ya no está disponible.')
   const slot = slots.find((s) => s.startsAt === new Date(req.startsAt).toISOString())
   if (!slot?.available || !slot.staffId) return fail.slot(nearestAvailable(slots, req.startsAt))
@@ -164,7 +178,7 @@ export function pickSlot(catalog: Catalog, busy: Busy[], req: CleanRequest, now:
 
 /** Totals of the chosen services. */
 export function priceOf(catalog: Catalog, serviceIds: string[]): { durationMin: number; totalPrice: number } {
-  const chosen = catalog.services.filter((s) => serviceIds.includes(s.id))
+  const chosen = serviceIds.map((id) => catalog.services.find((s: Row) => s.id === id)).filter((s): s is Row => !!s)
   return {
     durationMin: chosen.reduce((t, s) => t + s.duration_min, 0),
     totalPrice: chosen.reduce((t, s) => t + s.price, 0),
