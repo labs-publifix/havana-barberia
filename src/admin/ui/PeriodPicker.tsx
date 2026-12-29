@@ -19,18 +19,25 @@ const UNITS: { value: PeriodUnit; label: string }[] = [
   { value: 'day', label: 'Día' },
   { value: 'week', label: 'Semana' },
   { value: 'month', label: 'Mes' },
+  { value: 'year', label: 'Año' },
   { value: 'range', label: 'Personalizado' },
 ]
 
-const BACK_TO: Record<Exclude<PeriodUnit, 'range'>, string> = { day: 'Hoy', week: 'Esta semana', month: 'Este mes' }
+const BACK_TO: Record<Exclude<PeriodUnit, 'range'>, string> = {
+  day: 'Hoy',
+  week: 'Esta semana',
+  month: 'Este mes',
+  year: 'Este año',
+}
 const UNIT_NAME: Record<Exclude<PeriodUnit, 'range'>, [string, string]> = {
   day: ['Día anterior', 'Día siguiente'],
   week: ['Semana anterior', 'Semana siguiente'],
   month: ['Mes anterior', 'Mes siguiente'],
+  year: ['Año anterior', 'Año siguiente'],
 }
 
 /**
- * The same period control on every screen with dates: Día, Semana, Mes or
+ * The same period control on every screen with dates: Día, Semana, Mes, Año or
  * Personalizado (from–to, up to a year). Arrows move to the previous or next
  * one; nothing after today.
  */
@@ -39,7 +46,7 @@ export function PeriodPicker({
   onChange,
   today,
   weekStartDay,
-  units = ['day', 'week', 'month', 'range'],
+  units = ['day', 'week', 'month', 'year', 'range'],
 }: {
   value: Period
   onChange: (p: Period) => void

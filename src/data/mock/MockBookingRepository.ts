@@ -3,6 +3,7 @@ import type {
   StaffCommission,
   AppointmentPayment,
   SoldProduct,
+  DiscountTarget,
   AppointmentSource,
   Customer,
   ID,
@@ -21,6 +22,7 @@ import type {
   BusinessHours,
   BookingPolicy,
 } from '@/domain/types'
+import { productLineTotal } from '@/domain/types'
 import { bookingPolicy, businessHours } from '@/config/business'
 import {
   computeSlots,
@@ -81,7 +83,13 @@ export interface CompletePayment {
   products?: { productId: ID; qty: number }[]
   /** Services added during the visit, at catalog price. */
   addServiceIds?: ID[]
-  discount?: { amount: number; reason: string; authorizedBy: ID; authorizedByName: string }
+  discount?: {
+    amount: number
+    reason: string
+    authorizedBy: ID
+    authorizedByName: string
+    target?: { kind: 'service' | 'product'; id: ID }
+  }
 }
 
 /** Accent-insensitive lowercase, for searching names. */
@@ -519,14 +527,28 @@ export class MockBookingRepository implements BookingRepository {
       amount -= reward.amount
     }
 
+    // Discount: on the services (no target), on one service of the visit or on one product of the ticket.
     const d = payment.discount
+    let target: DiscountTarget | undefined
     if (d) {
       if (!Number.isInteger(d.amount) || d.amount <= 0)
         throw new InvalidRequestError('Escribe el descuento en pesos, sin centavos.')
-      if (d.amount > amount) throw new InvalidRequestError('El descuento no puede ser mayor a lo que se cobra.')
+      if (d.target?.kind === 'service') {
+        const svc = this.db.services.find((s) => s.id === d.target!.id)
+        if (!svc || !a.serviceIds.includes(svc.id))
+          throw new InvalidRequestError('Elige a qué servicio de la cita aplicar el descuento.')
+        const onlyOne = a.serviceIds.filter((x) => x === svc.id).length === 1
+        const max = svc.price - (reward?.service.id === svc.id && onlyOne ? reward.amount : 0)
+        if (d.amount > max) throw new InvalidRequestError(`El descuento no puede ser mayor al precio de ${svc.name}.`)
+        target = { kind: 'service', id: svc.id, name: svc.name }
+      } else if (d.target && d.target.kind !== 'product')
+        throw new InvalidRequestError('Elige a qué aplicar el descuento.')
+      if (d.target?.kind !== 'product' && d.amount > amount)
+        throw new InvalidRequestError('El descuento no puede ser mayor a lo que se cobra.')
       if (!d.reason.trim()) throw new InvalidRequestError('Escribe el motivo del descuento.')
       if (!d.authorizedBy) throw new InvalidRequestError('El descuento necesita la autorización del dueño o gerente.')
-      amount -= d.amount
+      // A product's discount stays on its line; the services keep their price.
+      if (d.target?.kind !== 'product') amount -= d.amount
     }
 
     const products: SoldProduct[] = (payment.products ?? [])
@@ -537,7 +559,15 @@ export class MockBookingRepository implements BookingRepository {
         if (!Number.isInteger(i.qty) || i.qty > 99) throw new InvalidRequestError('Revisa las cantidades.')
         return { productId: p.id, name: p.name, qty: i.qty, price: p.price, commission: p.commission }
       })
-    const charge = amount + products.reduce((t, i) => t + i.price * i.qty, 0)
+    if (d?.target?.kind === 'product') {
+      const line = products.find((i) => i.productId === d.target!.id)
+      if (!line) throw new InvalidRequestError('Elige uno de los productos del ticket para aplicar el descuento.')
+      if (d.amount > line.price * line.qty)
+        throw new InvalidRequestError(`El descuento no puede ser mayor al importe de ${line.name}.`)
+      line.discount = d.amount
+      target = { kind: 'product', id: line.productId, name: line.name }
+    }
+    const charge = amount + products.reduce((t, i) => t + productLineTotal(i), 0)
 
     let method = payment.method
     let splits: { method: PaymentMethod; amount: number }[] | undefined
@@ -576,6 +606,7 @@ export class MockBookingRepository implements BookingRepository {
               reason: d.reason.trim(),
               authorizedBy: d.authorizedBy,
               authorizedByName: d.authorizedByName,
+              ...(target ? { target } : {}),
             },
           }
         : {}),
@@ -1249,6 +1280,21 @@ export class MockBookingRepository implements BookingRepository {
       sales: (this.db.sales ?? []).filter((s) => localDate(s.at, tz) === date),
       moves: (this.db.cashMoves ?? []).filter((m) => m.date === date),
       close: (this.db.dailyCloses ?? []).find((c) => c.date === date) ?? null,
+      fund: (this.db.cashFunds ?? []).find((f) => f.date === date) ?? null,
+    })
+  }
+
+  /** Save the day's opening fund while the drawer is open. */
+  async adminSetOpeningFund(date: string, amount: number, by: string) {
+    await this.delay()
+    return this.exclusive(() => {
+      this.assertDayOpen(date)
+      if (!Number.isInteger(amount) || amount < 0 || amount > 1000000)
+        throw new InvalidRequestError('Revisa el fondo inicial.')
+      const fund = { date, amount, by, at: this.now().toISOString() }
+      this.db.cashFunds = [...(this.db.cashFunds ?? []).filter((f) => f.date !== date), fund]
+      this.save()
+      return clone(fund)
     })
   }
 
@@ -1337,6 +1383,13 @@ export class MockBookingRepository implements BookingRepository {
         closedAt: this.now().toISOString(),
       }
       ;(this.db.dailyCloses ??= []).push(close)
+      // The close keeps the fund it used (the day shows it again if reopened).
+      const kept = (this.db.cashFunds ?? []).find((f) => f.date === input.date)
+      if (!kept || kept.amount !== input.openingFund)
+        this.db.cashFunds = [
+          ...(this.db.cashFunds ?? []).filter((f) => f.date !== input.date),
+          { date: input.date, amount: input.openingFund, by: input.closedBy, at: close.closedAt },
+        ]
       this.save()
       return clone(close)
     })

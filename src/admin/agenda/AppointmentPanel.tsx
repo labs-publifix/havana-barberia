@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Mail, Moon, Phone, UserRound } from 'lucide-react'
 import { routes } from '@/app/routes'
 import type { Appointment, LocalDate, Service, Staff } from '@/domain/types'
+import { productLineTotal } from '@/domain/types'
 import { Avatar } from '@/components/booking/Avatar'
 import { Alert } from '@/components/ui/Alert'
 import { buttonClass } from '@/components/ui/buttonClass'
@@ -382,14 +383,22 @@ export function AppointmentPanel({
                   ) : null}
                   {a.payment.discount && (
                     <p className="text-[13px] text-fg-muted">
-                      Descuento de {money(a.payment.discount.amount)} · {a.payment.discount.reason} · autorizó{' '}
-                      {a.payment.discount.authorizedByName}
+                      Descuento de {money(a.payment.discount.amount)}
+                      {a.payment.discount.target ? ` en ${a.payment.discount.target.name}` : ' en los servicios'} ·{' '}
+                      {a.payment.discount.reason} · autorizó {a.payment.discount.authorizedByName}
                     </p>
                   )}
                   {(a.payment.products ?? []).map((p) => (
                     <div key={p.productId} className="flex justify-between gap-3">
                       <dt className="text-fg-muted">{p.qty > 1 ? `${p.qty} × ${p.name}` : p.name}</dt>
-                      <dd className="tabular">{money(p.price * p.qty)}</dd>
+                      <dd className="tabular">
+                        {money(productLineTotal(p))}
+                        {p.discount ? (
+                          <span className="block text-[12px] text-fg-muted">
+                            {money(p.price * p.qty)} − {money(p.discount)}
+                          </span>
+                        ) : null}
+                      </dd>
                     </div>
                   ))}
                   <div className="flex justify-between gap-3">

@@ -113,7 +113,13 @@ export interface PaymentInput {
    * Discount on the services. Owner and manager authorize their own; anyone
    * else needs an owner's or manager's email and password (Supabase: re-auth).
    */
-  discount?: { amount: number; reason: string; authorizer?: { email: string; password: string } }
+  discount?: {
+    amount: number
+    reason: string
+    /** Tie it to one service of the visit or one product of the ticket (none: all the services). */
+    target?: { kind: 'service' | 'product'; id: ID }
+    authorizer?: { email: string; password: string }
+  }
 }
 
 export interface StatusChangeResult {
@@ -269,12 +275,21 @@ export interface UserInput {
 }
 
 /** One day of the drawer: what was charged, cash moves and the count if closed. */
+/** The drawer's opening cash of a day, saved as soon as it is captured. */
+export interface OpeningFund {
+  amount: number
+  by: string
+  at: string
+}
+
 export interface CashDay {
   date: LocalDate
   appointments: Appointment[]
   sales: ProductSale[]
   moves: CashMove[]
   close: DailyClose | null
+  /** Opening fund saved for the day (null: not captured yet). */
+  fund?: OpeningFund | null
   /**
    * Expenses of the day paid without touching the drawer (transfer, card or cash
    * from outside). Shown for clarity; owner and manager only (empty otherwise).

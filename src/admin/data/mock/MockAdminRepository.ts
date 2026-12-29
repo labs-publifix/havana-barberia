@@ -22,6 +22,7 @@ import type {
   AdminCatalog,
   AdminFinance,
   CashDay,
+  OpeningFund,
   AdminSettings,
   EmailSettings,
   AdminTeam,
@@ -316,6 +317,14 @@ export class MockAdminRepository implements AdminRepository {
     this.expenses = this.expenses.filter((e) => e.cashMoveId !== id)
   }
 
+  async setOpeningFund(date: LocalDate, amount: number): Promise<OpeningFund> {
+    const me = (await this.getSession())?.user
+    if (!isFinanceRole(me?.role) && me?.role !== 'reception')
+      throw new InvalidRequestError('Tu rol no permite capturar el fondo de caja.')
+    const { amount: a, by, at } = await this.booking.adminSetOpeningFund(date, amount, me?.name ?? 'Panel')
+    return { amount: a, by, at }
+  }
+
   async closeDay(input: CloseDayInput): Promise<DailyClose> {
     const me = (await this.getSession())?.user
     return this.booking.adminCloseDay({ ...input, closedBy: me?.name ?? 'Panel' })
@@ -601,7 +610,13 @@ export class MockAdminRepository implements AdminRepository {
     const by = await this.authorizer(discount.authorizer)
     return this.booking.adminSetStatus(id, 'completed', {
       ...rest,
-      discount: { amount: discount.amount, reason: discount.reason, authorizedBy: by.id, authorizedByName: by.name },
+      discount: {
+        amount: discount.amount,
+        reason: discount.reason,
+        authorizedBy: by.id,
+        authorizedByName: by.name,
+        ...(discount.target ? { target: discount.target } : {}),
+      },
     })
   }
 
@@ -657,6 +672,7 @@ export class MockAdminRepository implements AdminRepository {
                 reason: discount.reason,
                 authorizedBy: me.id,
                 authorizedByName: me.name,
+                ...(discount.target ? { target: discount.target } : {}),
               },
             }
           : {}),

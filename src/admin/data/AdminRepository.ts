@@ -20,6 +20,7 @@ import type {
   AdminCatalog,
   AdminFinance,
   CashDay,
+  OpeningFund,
   AdminSettings,
   BusinessHoursChange,
   ExpenseInput,
@@ -176,6 +177,8 @@ export interface AdminRepository {
   getCashRange(from: LocalDate, to: LocalDate): Promise<CashDay[]>
   addCashMove(input: { date: LocalDate; kind: 'out' | 'in'; amount: number; concept: string }): Promise<CashMove>
   deleteCashMove(id: ID): Promise<void>
+  /** Save the day's opening fund (desk roles; the day must be open). */
+  setOpeningFund(date: LocalDate, amount: number): Promise<OpeningFund>
   /**
    * Save the count: cash in the drawer, the card terminal's closing total and
    * the transfers received. What each should be is computed on the server.

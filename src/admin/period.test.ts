@@ -69,4 +69,19 @@ describe('periods', () => {
     })
     expect(periodFromParams(new URLSearchParams('periodo=x'), TODAY, 1)).toBeNull()
   })
+
+  it('a calendar year: label, arrows, comparison and address', () => {
+    const y = periodAt('year', TODAY, 1)
+    expect(y).toEqual({ unit: 'year', from: '2026-01-01', to: '2026-12-31' })
+    expect(periodLabel(y)).toBe('Año 2026')
+    expect(shiftPeriod(y, -1, 1)).toEqual({ unit: 'year', from: '2025-01-01', to: '2025-12-31' })
+    expect(shiftPeriod(periodAt('year', '2025-06-01', 1), 1, 1)).toMatchObject({ from: '2026-01-01' })
+    // While it runs, against the same dates of the year before.
+    const prev = previousPeriod(y, TODAY, 1)
+    expect(prev).toEqual({ unit: 'year', from: '2025-01-01', to: '2025-11-11' })
+    expect(comparisonLabel(y, prev, TODAY)).toBe('2025 (mismas fechas)')
+    const params = periodToParams(y, new URLSearchParams())
+    expect(params.get('periodo')).toBe('anio')
+    expect(periodFromParams(params, TODAY, 1)).toEqual(y)
+  })
 })

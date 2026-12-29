@@ -237,3 +237,59 @@ describe('servicios más vendidos: lo cobrado y por qué difiere del precio', ()
     expect(b.list - b.free - b.discount - b.other).toBe(corte.amount)
   })
 })
+
+describe('descuento ligado a un servicio o producto', () => {
+  const pay = (amount: number, extra: object = {}) =>
+    ({
+      method: 'cash',
+      amount,
+      tip: 0,
+      tipMethod: 'cash',
+      paidAt: '2026-11-03T19:00:00.000Z',
+      ...extra,
+    }) as Appointment['payment']
+
+  it('a discount on one service falls only on it', () => {
+    const r = profitReport(
+      base({
+        appointments: [
+          appt(
+            'c1',
+            '2026-11-03',
+            ['corte', 'barba'],
+            pay(450, {
+              discount: { amount: 50, reason: 'Promo', target: { kind: 'service', id: 'barba', name: 'Barba' } },
+            }),
+          ),
+        ],
+        sales: [],
+      }),
+    )
+    expect(r.topServices.find((s) => s.id === 'corte')).toMatchObject({ amount: 280 })
+    expect(r.topServices.find((s) => s.id === 'barba')).toMatchObject({ amount: 170 })
+    expect(r.topServices.find((s) => s.id === 'barba')!.breakdown!.discount).toBe(50)
+    expect(r.topServices.find((s) => s.id === 'corte')!.breakdown!.discount).toBe(0)
+  })
+
+  it('a discount on a product lowers that product, not the services', () => {
+    const r = profitReport(
+      base({
+        appointments: [
+          appt(
+            'c2',
+            '2026-11-03',
+            ['corte'],
+            pay(280, {
+              discount: { amount: 40, reason: 'Promo', target: { kind: 'product', id: 'cera', name: 'Cera' } },
+              products: [{ productId: 'cera', name: 'Cera', qty: 1, price: 150, commission: 20, discount: 40 }],
+            }),
+          ),
+        ],
+        sales: [],
+      }),
+    )
+    expect(r.services.amount).toBe(280)
+    expect(r.topProducts.find((p) => p.id === 'cera')).toMatchObject({ amount: 110 })
+    expect(r.topServices.find((s) => s.id === 'corte')!.breakdown!.discount).toBe(0)
+  })
+})

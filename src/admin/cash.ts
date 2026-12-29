@@ -1,4 +1,5 @@
 import type { Appointment, AppointmentPayment, PaymentMethod } from '@/domain/types'
+import { productLineTotal } from '@/domain/types'
 
 /**
  * Daily cash count from completed appointments and counter sales of products
@@ -43,7 +44,8 @@ const zero = (): Record<PaymentMethod, number> => ({ cash: 0, card: 0, transfer:
 const sum = (r: Record<PaymentMethod, number>) => r.cash + r.card + r.transfer
 
 /** Products sold in an appointment's ticket. */
-export const productsTotalOf = (p: AppointmentPayment) => (p.products ?? []).reduce((t, i) => t + i.price * i.qty, 0)
+export const productsTotalOf = (p: AppointmentPayment) =>
+  (p.products ?? []).reduce((t, i) => t + productLineTotal(i), 0)
 
 /** How the charge (services + products) was paid, by method. */
 export function chargesByMethod(p: AppointmentPayment): Record<PaymentMethod, number> {
@@ -126,7 +128,7 @@ export function productsSold(
           at: a.payment!.paidAt,
           name: i.name,
           qty: i.qty,
-          total: i.price * i.qty,
+          total: productLineTotal(i),
           customer: a.customer.name,
         })),
       ),
@@ -158,8 +160,7 @@ export const closeDifference = (c: CloseDifferences) =>
   c.difference + (c.cardDifference ?? 0) + (c.transferDifference ?? 0)
 
 /** Every method matched (a $50 extra in card and $50 missing in transfers still doesn't). */
-export const closeBalanced = (c: CloseDifferences) =>
-  c.difference === 0 && !c.cardDifference && !c.transferDifference
+export const closeBalanced = (c: CloseDifferences) => c.difference === 0 && !c.cardDifference && !c.transferDifference
 
 /** One line per method of a close, for the arqueo and the warnings. */
 export function closeLines(c: {

@@ -1,4 +1,5 @@
 import type { Appointment, ID, LocalDate, Product, Service, Staff, StaffCommission } from '@/domain/types'
+import { discountedServiceAt, productLineTotal } from '@/domain/types'
 import { addDays, localDate, weekdayOf } from '@/lib/time'
 import { cardFee, earnings, type CommissionVersion, type PayrollClose, type ProductSale } from './finance'
 
@@ -189,13 +190,17 @@ export function profitReport(input: ProfitInput): ProfitReport {
       return { id, name: s?.name ?? 'Servicio', list, free, price: list - free }
     })
     // What was charged and the discount, split by each service's price (parts add up exactly).
+    // A discount tied to one service falls only on it; one on a product, on no service.
+    const at = discountedServiceAt(a.serviceIds, p)
+    const discounts = p.discount?.target
+      ? priced.map((_, i) => (i === at ? p.discount!.amount : 0))
+      : allocate(
+          p.discount?.amount ?? 0,
+          priced.map((x) => x.price),
+        )
     const shares = allocate(
       p.amount,
-      priced.map((x) => x.price),
-    )
-    const discounts = allocate(
-      p.discount?.amount ?? 0,
-      priced.map((x) => x.price),
+      priced.map((x, i) => (p.discount?.target ? Math.max(0, x.price - discounts[i]!) : x.price)),
     )
     priced.forEach((x, i) => {
       add(svcMap, x.id, x.name, 1, shares[i]!)
@@ -207,8 +212,8 @@ export function profitReport(input: ProfitInput): ProfitReport {
       b.discount += discounts[i]!
     })
     const items = p.products ?? []
-    for (const i of items) add(prodMap, i.productId, i.name, i.qty, i.qty * i.price)
-    const charge = p.amount + items.reduce((t, i) => t + i.qty * i.price, 0)
+    for (const i of items) add(prodMap, i.productId, i.name, i.qty, productLineTotal(i))
+    const charge = p.amount + items.reduce((t, i) => t + productLineTotal(i), 0)
     cardCharged += p.splits
       ? p.splits.filter((x) => x.method === 'card').reduce((t, x) => t + x.amount, 0)
       : p.method === 'card'

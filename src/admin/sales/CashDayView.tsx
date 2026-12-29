@@ -78,7 +78,14 @@ export function CashDayView({ date }: { date: LocalDate }) {
     pay: '' as ExpensePay | '',
     confirmNegative: false,
   })
-  const [count, setCount] = useState({ fund: '', counted: '', card: '', transfer: '', note: '' })
+  const [count, setCount] = useState({ counted: '', card: '', transfer: '', note: '' })
+  // Opening fund being typed (null: showing the saved one). Saved per day as soon as you press «Guardar».
+  const [fundDraft, setFundDraft] = useState<string | null>(null)
+  const [fundFor, setFundFor] = useState(date)
+  if (fundFor !== date) {
+    setFundFor(date)
+    setFundDraft(null)
+  }
   const [error, setError] = useState<string | null>(null)
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin'] })
@@ -113,11 +120,21 @@ export function CashDayView({ date }: { date: LocalDate }) {
     onError,
   })
   const delMove = useMutation({ mutationFn: (id: string) => repo.deleteCashMove(id), onSuccess: refresh, onError })
+  const saveFund = useMutation({
+    mutationFn: (amount: number) => repo.setOpeningFund(date, amount),
+    onSuccess: async (f) => {
+      setFundDraft(null)
+      setError(null)
+      await refresh()
+      toast(`Fondo inicial guardado · ${money(f.amount)}`)
+    },
+    onError,
+  })
   const close = useMutation({
     mutationFn: () =>
       repo.closeDay({
         date,
-        openingFund: Number(count.fund || 0),
+        openingFund: fund,
         counted: Number(count.counted),
         cardCounted: Number(count.card),
         transferCounted: Number(count.transfer),
@@ -125,7 +142,8 @@ export function CashDayView({ date }: { date: LocalDate }) {
       }),
     onSuccess: async (c) => {
       setError(null)
-      setCount({ fund: '', counted: '', card: '', transfer: '', note: '' })
+      setCount({ counted: '', card: '', transfer: '', note: '' })
+      setFundDraft(null)
       await refresh()
       toast(closeBalanced(c) ? 'Caja cerrada · cuadra exacto' : `Caja cerrada · ${mismatchText(c)}`)
     },
@@ -138,7 +156,14 @@ export function CashDayView({ date }: { date: LocalDate }) {
   const cash = cashSummary(data.appointments, data.sales)
   const sold = productsSold(data.appointments, data.sales)
   const closed = data.close
-  const fund = closed ? closed.openingFund : Number(count.fund || 0)
+  const saved = data.fund ?? null
+  const editingFund = !closed && (fundDraft !== null || !saved)
+  const unsavedFund = fundDraft !== null && fundDraft !== '' && Number(fundDraft) !== (saved?.amount ?? -1)
+  const fund = closed
+    ? closed.openingFund
+    : fundDraft !== null && fundDraft !== ''
+      ? Number(fundDraft)
+      : (saved?.amount ?? 0)
   const { ins, outs, expected } = expectedCash({
     openingFund: fund,
     cashCharges: cash.charges.cash,
@@ -200,23 +225,66 @@ export function CashDayView({ date }: { date: LocalDate }) {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
         <Card title="Efectivo en caja" className="min-w-0">
           <dl className="grid gap-2 text-sm">
-            <div className="flex items-center justify-between gap-3">
-              <dt className="text-fg-muted">Fondo inicial</dt>
-              <dd className="w-32">
-                {closed ? (
-                  <span className="tabular block text-right">{money(closed.openingFund)}</span>
-                ) : (
-                  <Input
-                    label="Fondo inicial"
-                    hideLabel
-                    prefix="$"
-                    inputMode="numeric"
-                    placeholder="0"
-                    value={count.fund}
-                    onChange={(e) => setCount((c) => ({ ...c, fund: digits(e.target.value) }))}
-                  />
-                )}
-              </dd>
+            <div className="grid gap-1.5 rounded-md bg-fg/[0.03] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <dt className="font-medium">Fondo inicial</dt>
+                <dd className="flex items-center gap-2">
+                  {closed ? (
+                    <span className="tabular font-semibold">{money(closed.openingFund)}</span>
+                  ) : editingFund ? (
+                    <>
+                      <div className="w-28">
+                        <Input
+                          label="Fondo inicial"
+                          hideLabel
+                          prefix="$"
+                          inputMode="numeric"
+                          placeholder="0"
+                          value={fundDraft ?? ''}
+                          onChange={(e) => setFundDraft(digits(e.target.value))}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={fundDraft === null || fundDraft === '' || saveFund.isPending}
+                        onClick={() => saveFund.mutate(Number(fundDraft))}
+                        className={buttonClass({ size: 'sm' })}
+                      >
+                        Guardar
+                      </button>
+                      {saved && (
+                        <button
+                          type="button"
+                          onClick={() => setFundDraft(null)}
+                          className={buttonClass({ variant: 'ghost', size: 'sm' })}
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="tabular font-semibold">{money(saved!.amount)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFundDraft(String(saved!.amount))}
+                        className={buttonClass({ variant: 'secondary', size: 'sm' })}
+                      >
+                        Cambiar
+                      </button>
+                    </>
+                  )}
+                </dd>
+              </div>
+              <p className={cn('text-[12px]', unsavedFund ? 'text-red-700' : 'text-fg-muted')}>
+                {closed
+                  ? 'El efectivo con el que abrió la caja (quedó en el cierre).'
+                  : unsavedFund
+                    ? 'Sin guardar: ya cuenta en «Debe haber», pero presiona «Guardar» para que no se pierda.'
+                    : saved
+                      ? `Guardado por ${saved.by} (${formatTime12(localTime(saved.at, tz))}): es el efectivo con el que abrió la caja y se suma a «Debe haber».`
+                      : 'El efectivo con el que abrió la caja (cambio). Escríbelo y presiona «Guardar»; se suma a «Debe haber».'}
+              </p>
             </div>
             {(
               [

@@ -170,8 +170,11 @@ export interface AppointmentPayment {
   splits?: { method: PaymentMethod; amount: number }[]
   /** Products sold in the same ticket. */
   products?: SoldProduct[]
-  /** Discount on the services, authorized by the owner or a manager. */
-  discount?: { amount: number; reason: string; authorizedBy: ID; authorizedByName: string }
+  /**
+   * Discount authorized by the owner or a manager. Without a target it is on the
+   * services; with one, on that service or product (a product's also sits on its line).
+   */
+  discount?: { amount: number; reason: string; authorizedBy: ID; authorizedByName: string; target?: DiscountTarget }
   /** Set when the owner corrected this charge afterwards. */
   correction?: Correction
   /** What the charge did to the stamps card (lets a correction undo it). */
@@ -193,7 +196,36 @@ export interface SoldProduct {
   price: number
   /** Fixed commission per unit for whoever sold it (null if not captured). */
   commission: number | null
+  /** Discount tied to this line (pesos off the whole line), authorized at charge time. */
+  discount?: number
 }
+
+/** What a discount was tied to: one service of the visit or one product of the ticket. */
+export interface DiscountTarget {
+  kind: 'service' | 'product'
+  id: ID
+  name: string
+}
+
+/**
+ * Which service of the visit a discount tied to a service falls on (-1: none, or
+ * it is on all services or on a product). With repeats, the first one not
+ * covered by the free cut.
+ */
+export function discountedServiceAt(
+  serviceIds: ID[],
+  p: { discount?: { target?: { kind: string; id: ID } }; rewardServiceId?: ID } | null | undefined,
+): number {
+  const t = p?.discount?.target
+  if (t?.kind !== 'service') return -1
+  const rewardAt = p?.rewardServiceId ? serviceIds.indexOf(p.rewardServiceId) : -1
+  const free = serviceIds.findIndex((id, i) => id === t.id && i !== rewardAt)
+  return free >= 0 ? free : serviceIds.indexOf(t.id)
+}
+
+/** What a product line charged: catalog price × pieces, minus its discount. */
+export const productLineTotal = (i: { price: number; qty: number; discount?: number }) =>
+  i.price * i.qty - (i.discount ?? 0)
 
 export type AppointmentSource = 'online' | 'panel' | 'walk_in'
 

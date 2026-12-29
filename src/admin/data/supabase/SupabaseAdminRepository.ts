@@ -16,6 +16,7 @@ import type {
   StaffCommission,
   TimeBlock,
   WeeklySchedule,
+  DiscountTarget,
 } from '@/domain/types'
 import type { SlotQuery } from '@/data'
 import { InvalidRequestError, NotFoundError, SlotUnavailableError } from '@/data/errors'
@@ -60,6 +61,7 @@ import type {
   InviteResult,
   ProfitData,
   CashDay,
+  OpeningFund,
   EmailSettings,
   NewBlock,
   PanelCustomer,
@@ -968,14 +970,33 @@ export class SupabaseAdminRepository implements AdminRepository {
   }
 
   /** Appointments starting between two instants (with customer contact and payment). */
+  /**
+   * Every row of a query, read in pages: the API returns at most 1000 rows per
+   * request, and a month or a year of appointments can be more than that.
+   */
+  private async pages<T>(
+    make: (a: number, b: number) => PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>,
+  ): Promise<T[]> {
+    const out: T[] = []
+    for (let a = 0; ; a += 1000) {
+      const rows = must<T[]>(
+        (await make(a, a + 999)) as { data: T[] | null; error: { message: string; code?: string } | null },
+      )
+      out.push(...rows)
+      if (rows.length < 1000) return out
+    }
+  }
+
   private async appointmentsBetween(fromIso: string, toIso: string): Promise<Appointment[]> {
-    const rows = must<AppointmentRow[]>(
-      await this.db
+    const rows = await this.pages<AppointmentRow>((a, b) =>
+      this.db
         .from('appointments')
         .select(APPT)
         .gte('starts_at', fromIso)
         .lt('starts_at', toIso)
-        .order('starts_at'),
+        .order('starts_at')
+        .order('id')
+        .range(a, b),
     )
     return rows.map(toAppointment)
   }
@@ -1083,9 +1104,14 @@ export class SupabaseAdminRepository implements AdminRepository {
   }
 
   async completeAppointment(id: ID, payment: PaymentInput): Promise<StatusChangeResult> {
-    let discount: { amount: number; reason: string; approvalId?: string } | undefined
+    let discount:
+      { amount: number; reason: string; approvalId?: string; target?: { kind: string; id: string } } | undefined
     if (payment.discount) {
-      discount = { amount: payment.discount.amount, reason: payment.discount.reason }
+      discount = {
+        amount: payment.discount.amount,
+        reason: payment.discount.reason,
+        ...(payment.discount.target ? { target: payment.discount.target } : {}),
+      }
       if (payment.discount.authorizer) {
         const { data, error } = await this.db.functions.invoke('authorize-discount', {
           body: { ...payment.discount.authorizer, amount: payment.discount.amount },
@@ -1260,7 +1286,15 @@ export class SupabaseAdminRepository implements AdminRepository {
         splits: payment.splits ?? null,
         products: payment.products ?? [],
         serviceIds: payment.serviceIds,
-        ...(payment.discount ? { discount: { amount: payment.discount.amount, reason: payment.discount.reason } } : {}),
+        ...(payment.discount
+          ? {
+              discount: {
+                amount: payment.discount.amount,
+                reason: payment.discount.reason,
+                ...(payment.discount.target ? { target: payment.discount.target } : {}),
+              },
+            }
+          : {}),
       },
       p_reason: reason,
     })
@@ -1444,7 +1478,9 @@ export class SupabaseAdminRepository implements AdminRepository {
         this.getTeam(),
         this.getFinanceSettings(),
         this.db.from('advances').select('*').gte('date', from).lte('date', to).order('date'),
-        this.db.from('product_sales').select('*').gte('at', start).lt('at', end).order('at'),
+        this.pages<SaleRow>((a, b) =>
+          this.db.from('product_sales').select('*').gte('at', start).lt('at', end).order('at').order('id').range(a, b),
+        ),
         this.db.from('bonus_awards').select('*').gte('week_start', from).lte('week_start', to),
         this.db.from('payroll_closes').select('*').eq('week_start', from).maybeSingle(),
         this.db.from('payroll_payments').select('*').eq('week_start', from),
@@ -1462,7 +1498,7 @@ export class SupabaseAdminRepository implements AdminRepository {
       commissions: team.commissions,
       commissionHistory: team.commissionHistory,
       advances: (advances.error ? [] : (advances.data as AdvanceRow[])).map(toAdvance),
-      sales: must<SaleRow[]>(sales).map(toSale),
+      sales: sales.map(toSale),
       settings,
       bonusAwards: (awards.error ? [] : (awards.data as AwardRow[])).map((w) => ({
         weekStart: w.week_start,
@@ -1491,14 +1527,26 @@ export class SupabaseAdminRepository implements AdminRepository {
     const [finance, products, expenses, closes, outs] = await Promise.all([
       this.getFinance(from, to),
       this.listProducts(),
-      this.db.from('expenses').select('*').gte('date', from).lte('date', to).order('date'),
+      this.pages<ExpenseRow>((a, b) =>
+        this.db.from('expenses').select('*').gte('date', from).lte('date', to).order('date').order('id').range(a, b),
+      ),
       this.db.from('payroll_closes').select('*').gte('week_start', from).lte('week_start', to),
-      this.db.from('cash_moves').select('*').eq('kind', 'out').gte('date', from).lte('date', to).order('date'),
+      this.pages<CashMoveRow>((a, b) =>
+        this.db
+          .from('cash_moves')
+          .select('*')
+          .eq('kind', 'out')
+          .gte('date', from)
+          .lte('date', to)
+          .order('date')
+          .order('id')
+          .range(a, b),
+      ),
     ])
     return {
       finance,
       products: products.map((p) => ({ id: p.id, name: p.name, cost: p.cost })),
-      expenses: must<ExpenseRow[]>(expenses).map(toExpense),
+      expenses: expenses.map(toExpense),
       payrollCloses: must<PayrollCloseRow[]>(closes).map((c) => ({
         weekStart: c.week_start,
         weekEnd: c.week_end,
@@ -1507,7 +1555,7 @@ export class SupabaseAdminRepository implements AdminRepository {
         rows: c.rows,
         paid: {},
       })),
-      cashOuts: must<CashMoveRow[]>(outs).map(toMove),
+      cashOuts: outs.map(toMove),
     }
   }
 
@@ -1628,13 +1676,14 @@ export class SupabaseAdminRepository implements AdminRepository {
   async getCashDay(date: LocalDate): Promise<CashDay> {
     const start = zonedInstant(date, '00:00', TZ).toISOString()
     const end = zonedInstant(addDays(date, 1), '00:00', TZ).toISOString()
-    const [paid, sales, moves, close, expenses] = await Promise.all([
+    const [paid, sales, moves, close, expenses, fund] = await Promise.all([
       this.db.from('payments').select('appointment_id').gte('paid_at', start).lt('paid_at', end),
       this.db.from('product_sales').select('*').gte('at', start).lt('at', end).order('at'),
       this.db.from('cash_moves').select('*').eq('date', date).order('at'),
       this.db.from('daily_closes').select('*').eq('date', date).maybeSingle(),
       // Owner and manager only (RLS): expenses of the day that didn't come out of the drawer.
       this.db.from('expenses').select('*').eq('date', date).is('cash_move_id', null).order('created_at'),
+      this.db.from('cash_day_funds').select('*').eq('date', date).maybeSingle(),
     ])
     const ids = must<{ appointment_id: string }[]>(paid).map((p) => p.appointment_id)
     const appointments = ids.length
@@ -1648,7 +1697,14 @@ export class SupabaseAdminRepository implements AdminRepository {
       moves: must<CashMoveRow[]>(moves).map(toMove),
       close: c ? toDailyClose(c) : null,
       expenses: expenses.error ? [] : (expenses.data as ExpenseRow[]).map(toExpense),
+      fund: fund.error || !fund.data ? null : toFund(fund.data as FundRow),
     }
+  }
+
+  async setOpeningFund(date: LocalDate, amount: number): Promise<OpeningFund> {
+    const { data, error } = await this.db.rpc('set_opening_fund', { p_date: date, p_amount: amount })
+    if (error) friendly(error)
+    return toFund(data as FundRow)
   }
 
   async getCashRange(from: LocalDate, to: LocalDate): Promise<CashDay[]> {
@@ -1675,13 +1731,14 @@ export class SupabaseAdminRepository implements AdminRepository {
           .gte('paid_at', start)
           .lt('paid_at', end)
           .order('paid_at')
+          .order('appointment_id')
           .range(a, b),
       ),
       page<SaleRow>((a, b) =>
-        this.db.from('product_sales').select('*').gte('at', start).lt('at', end).order('at').range(a, b),
+        this.db.from('product_sales').select('*').gte('at', start).lt('at', end).order('at').order('id').range(a, b),
       ),
       page<CashMoveRow>((a, b) =>
-        this.db.from('cash_moves').select('*').gte('date', from).lte('date', to).order('at').range(a, b),
+        this.db.from('cash_moves').select('*').gte('date', from).lte('date', to).order('at').order('id').range(a, b),
       ),
       page<DailyCloseRow>((a, b) =>
         this.db.from('daily_closes').select('*').gte('date', from).lte('date', to).order('date').range(a, b),
@@ -1848,6 +1905,13 @@ interface OutboxRow {
 const TZ = business.hours.timeZone
 const APPT = '*, customers(name, phone, email), payments(*)'
 
+interface FundRow {
+  amount: number
+  set_by_name: string
+  set_at: string
+}
+const toFund = (r: FundRow): OpeningFund => ({ amount: r.amount, by: r.set_by_name, at: r.set_at })
+
 interface PaymentRow {
   method: PaymentMethod
   amount: number
@@ -1858,7 +1922,13 @@ interface PaymentRow {
   reward_amount: number | null
   splits: { method: PaymentMethod; amount: number }[] | null
   products: SoldProduct[] | null
-  discount: { amount: number; reason: string; authorizedBy: string; authorizedByName: string } | null
+  discount: {
+    amount: number
+    reason: string
+    authorizedBy: string
+    authorizedByName: string
+    target?: DiscountTarget
+  } | null
   corrected_at?: string | null
   corrected_by_name?: string | null
   correction_reason?: string | null
