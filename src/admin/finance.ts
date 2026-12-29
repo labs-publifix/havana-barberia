@@ -1,4 +1,5 @@
 import type { Appointment, Correction, ID, LocalDate, Service, Staff, StaffCommission } from '@/domain/types'
+import { discountedServiceAt, productLineTotal } from '@/domain/types'
 import { addDays, formatDay, localDate, weekdayOf } from '@/lib/time'
 import { commissionOn } from './team/model'
 
@@ -232,9 +233,13 @@ export function earnings(input: {
         const p = a.payment
         // With a discount, commissions follow the setting: list price (the shop absorbs it) or the price charged.
         const listTotal = a.serviceIds.reduce((t, id) => t + (input.services.find((x) => x.id === id)?.price ?? 0), 0)
+        // A discount tied to one service lowers only that one; on a product, no service.
+        const target = p?.discount?.target
+        const at = discountedServiceAt(a.serviceIds, p)
+        const net = !!p?.discount && input.discountCommission === 'net'
         const factor =
-          p?.discount && input.discountCommission === 'net' && listTotal > 0
-            ? Math.max(0, 1 - p.discount.amount / (listTotal - (p.rewardAmount ?? 0) || 1))
+          net && !target && listTotal > 0
+            ? Math.max(0, 1 - p!.discount!.amount / (listTotal - (p!.rewardAmount ?? 0) || 1))
             : 1
         // The same service can appear more than once (e.g. two haircuts); the free cut covers only one.
         const rewardAt = p?.rewardServiceId ? a.serviceIds.indexOf(p.rewardServiceId) : -1
@@ -248,7 +253,8 @@ export function earnings(input: {
             ? `${svc?.name ?? 'Servicio'} (corte gratis${price ? ' aplicado' : ''})`
             : (svc?.name ?? 'Servicio')
           const c = price > 0 ? commissionOn({ id, price }, ruleAt(s.id, localDate(a.startsAt, timeZone))) : 0
-          return { id, name, price, commission: c === null ? null : Math.round(c * factor) }
+          const f = net && i === at && price > 0 ? Math.max(0, 1 - p!.discount!.amount / price) : factor
+          return { id, name, price, commission: c === null ? null : Math.round(c * f) }
         })
         return {
           appointmentId: a.id,
@@ -283,7 +289,7 @@ export function earnings(input: {
         date,
         name: i.name,
         qty: i.qty,
-        total: i.price * i.qty,
+        total: productLineTotal(i),
         commission: i.commission === null || i.commission === undefined ? null : i.commission * i.qty,
         customer,
       }))
@@ -415,7 +421,7 @@ export function periodStats(appointments: Appointment[], sales: { total: number 
   const noShows = past.filter((a) => a.status === 'no_show').length
   const services = done.reduce((t, a) => t + (a.payment?.amount ?? a.totalPrice), 0)
   const products =
-    done.reduce((t, a) => t + (a.payment?.products ?? []).reduce((x, i) => x + i.price * i.qty, 0), 0) +
+    done.reduce((t, a) => t + (a.payment?.products ?? []).reduce((x, i) => x + productLineTotal(i), 0), 0) +
     sales.reduce((t, x) => t + x.total, 0)
   return {
     sales: services + products,

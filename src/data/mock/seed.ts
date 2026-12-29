@@ -62,6 +62,8 @@ export interface MockDb {
   cashMoves: CashMove[]
   /** Daily cash counts. */
   dailyCloses: DailyClose[]
+  /** Opening fund saved per day (optional in stored demos). */
+  cashFunds?: { date: string; amount: number; by: string; at: string }[]
   /** Closed payroll weeks (frozen receipts). */
   payrollCloses: PayrollClose[]
   /** Commission rules over time (a change applies from a date; past weeks keep theirs). */

@@ -1113,6 +1113,111 @@ describe('MockBookingRepository · full ticket', () => {
   })
 })
 
+describe('MockBookingRepository · discount tied to a service or product', () => {
+  const by = { authorizedBy: 'u-owner', authorizedByName: 'Dueño' }
+  const base = { method: 'cash' as const, tip: 0, tipMethod: 'cash' as const }
+  const setup = async (serviceIds: string[]) => {
+    let now = zonedInstant(MONDAY, '09:00', TZ)
+    const r = new MockBookingRepository({ storage: null, initial: emptyDb(), now: () => now })
+    const a = await r.createAppointment(booking(iso(MONDAY, '10:00'), 1, 'isaac', serviceIds))
+    now = zonedInstant(MONDAY, '11:30', TZ)
+    return { r, a }
+  }
+
+  it('on one service: no more than its price, and it says which', async () => {
+    const { r, a } = await setup(['corte-adulto', 'bigote'])
+    const bigote = r.snapshot().services.find((s) => s.id === 'bigote')!
+    await expect(
+      r.adminSetStatus(a.id, 'completed', {
+        ...base,
+        discount: { amount: bigote.price + 1, reason: 'Promo', ...by, target: { kind: 'service', id: 'bigote' } },
+      }),
+    ).rejects.toThrow(/mayor al precio de/)
+    await expect(
+      r.adminSetStatus(a.id, 'completed', {
+        ...base,
+        discount: { amount: 10, reason: 'Promo', ...by, target: { kind: 'service', id: 'corte-barba' } },
+      }),
+    ).rejects.toThrow(/qué servicio/)
+    const { appointment } = await r.adminSetStatus(a.id, 'completed', {
+      ...base,
+      discount: { amount: 20, reason: 'Promo', ...by, target: { kind: 'service', id: 'bigote' } },
+    })
+    expect(appointment.payment).toMatchObject({
+      amount: a.totalPrice - 20,
+      discount: { amount: 20, target: { kind: 'service', id: 'bigote', name: bigote.name } },
+    })
+  })
+
+  it('on a product: stays on its line and the services are charged in full', async () => {
+    const { r, a } = await setup(['corte-adulto'])
+    const p = r.snapshot().products.find((x) => x.active)!
+    await expect(
+      r.adminSetStatus(a.id, 'completed', {
+        ...base,
+        discount: { amount: 10, reason: 'Promo', ...by, target: { kind: 'product', id: p.id } },
+      }),
+    ).rejects.toThrow(/productos del ticket/)
+    await expect(
+      r.adminSetStatus(a.id, 'completed', {
+        ...base,
+        products: [{ productId: p.id, qty: 2 }],
+        discount: { amount: p.price * 2 + 1, reason: 'Promo', ...by, target: { kind: 'product', id: p.id } },
+      }),
+    ).rejects.toThrow(/mayor al importe/)
+    const { appointment } = await r.adminSetStatus(a.id, 'completed', {
+      ...base,
+      products: [{ productId: p.id, qty: 2 }],
+      discount: { amount: 30, reason: 'Promo', ...by, target: { kind: 'product', id: p.id } },
+      splits: [
+        { method: 'cash', amount: 100 },
+        { method: 'card', amount: a.totalPrice + p.price * 2 - 30 - 100 },
+      ],
+    })
+    expect(appointment.payment).toMatchObject({ amount: a.totalPrice, discount: { target: { kind: 'product' } } })
+    expect(appointment.payment!.products![0]).toMatchObject({ qty: 2, price: p.price, discount: 30 })
+    // The drawer counts the product net of its discount.
+    const close = await r.adminCloseDay({
+      date: MONDAY,
+      openingFund: 0,
+      counted: 100,
+      cardCounted: a.totalPrice + p.price * 2 - 130,
+      transferCounted: 0,
+      note: '',
+      closedBy: 'Recepción',
+    })
+    expect(close).toMatchObject({ difference: 0, cardDifference: 0 })
+  })
+})
+
+describe('MockBookingRepository · opening fund', () => {
+  it('is saved per day, kept by the close and locked while closed', async () => {
+    const r = new MockBookingRepository({
+      storage: null,
+      initial: emptyDb(),
+      now: () => zonedInstant(MONDAY, '09:00', TZ),
+    })
+    expect(r.adminCashDay(MONDAY).fund).toBeNull()
+    await expect(r.adminSetOpeningFund(MONDAY, -5, 'Recepción')).rejects.toThrow(/fondo inicial/)
+    await r.adminSetOpeningFund(MONDAY, 500, 'Recepción')
+    await r.adminSetOpeningFund(MONDAY, 600, 'Recepción')
+    expect(r.adminCashDay(MONDAY).fund).toMatchObject({ amount: 600, by: 'Recepción' })
+    const close = await r.adminCloseDay({
+      date: MONDAY,
+      openingFund: 600,
+      counted: 600,
+      cardCounted: 0,
+      transferCounted: 0,
+      note: '',
+      closedBy: 'Leo',
+    })
+    expect(close).toMatchObject({ openingFund: 600, expected: 600, difference: 0 })
+    await expect(r.adminSetOpeningFund(MONDAY, 700, 'Recepción')).rejects.toThrow(/ya está cerrada/)
+    await r.adminReopenDay(MONDAY)
+    expect(r.adminCashDay(MONDAY).fund).toMatchObject({ amount: 600 })
+  })
+})
+
 describe('MockBookingRepository · daily cash', () => {
   it('works out what each method should have, closes the day and refuses changes until reopened', async () => {
     let now = zonedInstant(MONDAY, '09:00', TZ)

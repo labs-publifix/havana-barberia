@@ -9,6 +9,7 @@ import { durationLabel, money } from '@/lib/time'
 import { methodLabels } from '../cash'
 import type { PaymentInput } from '../domain'
 import { Input, Segmented, Switch } from '../ui/controls'
+import { Select } from '../ui/Select'
 
 const METHODS: { value: PaymentMethod; icon: LucideIcon }[] = [
   { value: 'cash', icon: Banknote },
@@ -79,6 +80,8 @@ export function CompleteDialog({
   const [showServices, setShowServices] = useState(false)
   const [hasDiscount, setHasDiscount] = useState(false)
   const [discount, setDiscount] = useState({ amount: '', reason: '', email: '', password: '' })
+  // What the discount is tied to: '' all the services, 'service:<id>' or 'product:<id>'.
+  const [discountOn, setDiscountOn] = useState('')
   const [split, setSplit] = useState(false)
   const [parts, setParts] = useState<Record<PaymentMethod, string>>({ cash: '', card: '', transfer: '' })
   const [print, setPrint] = useState(readPrint)
@@ -108,6 +111,7 @@ export function CompleteDialog({
       email: '',
       password: '',
     })
+    setDiscountOn(c?.discount?.target ? `${c.discount.target.kind}:${c.discount.target.id}` : '')
     setSplit(!!c?.splits?.length)
     setParts({
       cash: String(c?.splits?.find((x) => x.method === 'cash')?.amount ?? ''),
@@ -130,6 +134,8 @@ export function CompleteDialog({
 
   const rewardOff = useReward && reward ? reward.amount : 0
   const discountOff = hasDiscount ? num(discount.amount) : 0
+  const [onKind, onId] = discountOn ? (discountOn.split(':') as ['service' | 'product', string]) : [null, '']
+  const onProduct = hasDiscount && onKind === 'product'
   // Services added during the visit, at catalog price.
   // Any active service, also one already in the appointment (e.g. a second haircut for a brother).
   const extra = services.filter((s) => s.active || (fixing && a.serviceIds.includes(s.id)))
@@ -152,9 +158,32 @@ export function CompleteDialog({
   })()
   const unchanged = finalIds.join() === (a.serviceIds ?? []).join()
   const base = fixing ? (unchanged ? a.totalPrice : priceOf(finalIds)) : a.totalPrice + addedTotal
-  const servicesCharge = Math.max(0, base - rewardOff - discountOff)
+  const servicesCharge = Math.max(0, base - rewardOff - (onProduct ? 0 : discountOff))
   const sold = Object.entries(qty).filter(([, n]) => n > 0)
-  const productsTotal = sold.reduce((t, [id, n]) => t + (products.find((p) => p.id === id)?.price ?? 0) * n, 0)
+  const lineOf = (id: string, n: number) => (products.find((p) => p.id === id)?.price ?? 0) * n
+  const productsGross = sold.reduce((t, [id, n]) => t + lineOf(id, n), 0)
+  const productsTotal = productsGross - (onProduct && qty[onId] ? Math.min(discountOff, lineOf(onId, qty[onId]!)) : 0)
+  // «Aplicar a»: every service, one service of the visit or one product of this ticket.
+  const nameOf = (id: string) => services.find((s) => s.id === id)?.name ?? 'Servicio'
+  const targetOptions = [
+    { value: '', label: 'Todos los servicios' },
+    ...[...new Set(finalIds)].map((id) => ({ value: `service:${id}`, label: `Servicio · ${nameOf(id)}` })),
+    ...sold.map(([id]) => ({
+      value: `product:${id}`,
+      label: `Producto · ${products.find((p) => p.id === id)?.name ?? 'Producto'}`,
+    })),
+  ]
+  // The most the discount can be on what it is tied to.
+  const discountMax = (() => {
+    if (onKind === 'product') return qty[onId] ? lineOf(onId, qty[onId]!) : null
+    if (onKind === 'service') {
+      if (!finalIds.includes(onId)) return null
+      const price = services.find((s) => s.id === onId)?.price ?? 0
+      const onlyOne = finalIds.filter((x) => x === onId).length === 1
+      return price - (useReward && reward?.service.id === onId && onlyOne ? reward.amount : 0)
+    }
+    return base - rewardOff
+  })()
   const charge = servicesCharge + productsTotal
   const tipAmount = hasTip ? num(tip) : 0
   const total = charge + tipAmount
@@ -175,7 +204,13 @@ export function CompleteDialog({
     if (fixing && !reason.trim()) return setLocal('Escribe el motivo de la corrección.')
     if (hasDiscount) {
       if (discountOff <= 0) return setLocal('Escribe el monto del descuento o desactívalo.')
-      if (discountOff > base - rewardOff) return setLocal('El descuento no puede ser mayor a lo que se cobra.')
+      if (discountMax === null) return setLocal('Elige a qué aplicar el descuento: ese servicio o producto ya no está.')
+      if (discountOff > discountMax)
+        return setLocal(
+          onKind
+            ? `El descuento no puede ser mayor a ${money(discountMax)} (lo que cuesta lo que elegiste).`
+            : 'El descuento no puede ser mayor a lo que se cobra.',
+        )
       if (!discount.reason.trim()) return setLocal('Escribe el motivo del descuento.')
       if (!canAuthorize && (!discount.email.trim() || !discount.password))
         return setLocal('El descuento necesita el correo y la contraseña del dueño o gerente.')
@@ -207,6 +242,7 @@ export function CompleteDialog({
               discount: {
                 amount: discountOff,
                 reason: discount.reason.trim(),
+                ...(onKind ? { target: { kind: onKind, id: onId } } : {}),
                 ...(canAuthorize ? {} : { authorizer: { email: discount.email, password: discount.password } }),
               },
             }
@@ -405,12 +441,26 @@ export function CompleteDialog({
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-line p-4">
           <Switch
             label="Aplicar descuento"
-            description="Sobre los servicios. Lo autoriza el dueño o el gerente."
+            description="En todos los servicios o en uno en específico (servicio o producto). Lo autoriza el dueño o el gerente."
             checked={hasDiscount}
             onChange={setHasDiscount}
           />
           {hasDiscount && (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
+              <Select
+                label="Aplicar a"
+                value={targetOptions.some((o) => o.value === discountOn) ? discountOn : ''}
+                onValueChange={setDiscountOn}
+                options={targetOptions}
+                hint={
+                  onKind === 'product'
+                    ? 'Se descuenta de ese producto; los servicios se cobran completos.'
+                    : onKind === 'service'
+                      ? 'Se descuenta solo de ese servicio.'
+                      : 'Se reparte entre los servicios de la cita.'
+                }
+                className="sm:col-span-2"
+              />
               <Input
                 label="Descuento"
                 prefix="$"
@@ -574,14 +624,17 @@ export function CompleteDialog({
           )}
           {discountOff > 0 && (
             <div className="flex justify-between">
-              <dt className="text-fg-muted">Descuento</dt>
+              <dt className="text-fg-muted">
+                Descuento
+                {onKind ? ` · ${targetOptions.find((o) => o.value === discountOn)?.label.split(' · ')[1] ?? ''}` : ''}
+              </dt>
               <dd className="tabular">−{money(discountOff)}</dd>
             </div>
           )}
-          {productsTotal > 0 && (
+          {productsGross > 0 && (
             <div className="flex justify-between">
               <dt className="text-fg-muted">Productos</dt>
-              <dd className="tabular">{money(productsTotal)}</dd>
+              <dd className="tabular">{money(productsGross)}</dd>
             </div>
           )}
           <div className="flex justify-between">

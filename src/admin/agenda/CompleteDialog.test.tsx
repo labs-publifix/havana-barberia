@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { Appointment, Product } from '@/domain/types'
+import type { Appointment, Product, Service } from '@/domain/types'
 import { CompleteDialog } from './CompleteDialog'
 
 const a = { id: 'a1', customer: { name: 'Ana Ríos' }, totalPrice: 280 } as Appointment
@@ -53,6 +53,45 @@ describe('CompleteDialog', () => {
       }),
       expect.any(Boolean),
       undefined, // no correction reason when charging
+    )
+  })
+
+  it('ties the discount to one product: the services are charged in full', async () => {
+    const onConfirm = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <CompleteDialog
+        appointment={{ ...a, serviceIds: ['corte'] }}
+        open
+        busy={false}
+        error={null}
+        onCancel={() => {}}
+        onConfirm={onConfirm}
+        products={[cera]}
+        services={[{ id: 'corte', name: 'Corte', price: 280, active: true } as Service]}
+        canAuthorize
+      />,
+    )
+    await user.click(screen.getByRole('switch', { name: 'Agregar productos' }))
+    await user.click(screen.getByRole('button', { name: 'Agregar uno de Cera mate' }))
+    await user.click(screen.getByRole('switch', { name: 'Aplicar descuento' }))
+    await user.click(screen.getByRole('combobox', { name: 'Aplicar a' }))
+    await user.click(await screen.findByRole('option', { name: 'Producto · Cera mate' }))
+    await user.type(screen.getByLabelText('Descuento'), '200')
+    await user.type(screen.getByLabelText('Motivo'), 'Promoción')
+    await user.click(screen.getByRole('radio', { name: /Efectivo/ }))
+    await user.click(screen.getByRole('button', { name: /Completar/ }))
+    expect(screen.getByText(/no puede ser mayor a \$150/)).toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Descuento'))
+    await user.type(screen.getByLabelText('Descuento'), '50')
+    // $280 corte + $150 cera − $50 on the wax.
+    await user.click(screen.getByRole('button', { name: 'Completar · $380' }))
+    expect(onConfirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        discount: { amount: 50, reason: 'Promoción', target: { kind: 'product', id: 'cera' } },
+      }),
+      expect.any(Boolean),
+      undefined,
     )
   })
 

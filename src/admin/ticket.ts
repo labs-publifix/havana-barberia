@@ -52,7 +52,17 @@ export function ticketFromAppointment(
   const reward = p.rewardServiceId ? services.find((s) => s.id === p.rewardServiceId) : undefined
   const discounts = [
     ...(reward ? [{ label: 'Corte gratis (lealtad)', amount: p.rewardAmount ?? reward.price }] : []),
-    ...(p.discount ? [{ label: `Descuento: ${p.discount.reason}`, amount: p.discount.amount }] : []),
+    // A discount tied to a service or product says which one.
+    ...(p.discount
+      ? [
+          {
+            label: p.discount.target
+              ? `Descuento ${p.discount.target.name}: ${p.discount.reason}`
+              : `Descuento: ${p.discount.reason}`,
+            amount: p.discount.amount,
+          },
+        ]
+      : []),
   ]
   return {
     folio: folioOf(a.id),
